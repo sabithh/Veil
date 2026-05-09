@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  USB device filter for Veil's LoRa transport.
+
+  Each <usb-device> declares a vendor we'll auto-attach to. VID/PID values
+  must be DECIMAL in this file (Android resource quirk). The corresponding
+  hex VIDs are in sdr_radio.dart#knownLoraVids.
+
+    Silicon Labs CP210x  vid=0x10C4  →  4292    (TTGO T-Beam, Heltec)
+    WCH CH340 / CH9102   vid=0x1A86  →  6790    (newer Heltec, generic ESP32)
+    FTDI FT232           vid=0x0403  →  1027    (older boards, dev breakouts)
+
+  We list VID-only entries (no PID) so every product ID from these vendors
+  qualifies. The Dart-side picker tries these first, then any other USB
+  serial device as a fallback.
+-->
+<resources>
+    <usb-device vendor-id="4292" />
+    <usb-device vendor-id="6790" />
+    <usb-device vendor-id="1027" />
+</resources>

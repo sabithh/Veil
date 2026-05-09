@@ -1,0 +1,107 @@
+name: veil_mobile
+description: "Veil — No internet. No trace. Just connection."
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.2.0 <4.0.0'
+  flutter: ">=3.16.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+  # State Management
+  flutter_bloc: ^8.1.5
+  equatable: ^2.0.5
+
+  # Database
+  drift: ^2.14.1
+  drift_flutter: ^0.2.0
+  sqlite3_flutter_libs: ^0.5.20
+
+  # Secure Storage
+  flutter_secure_storage: ^9.0.0
+
+  # Encryption — using cryptography package (cross-platform, no FFI issues on all platforms)
+  cryptography: ^2.7.0
+  convert: ^3.1.1
+  pointycastle: ^3.7.4
+
+  # AI / TFLite
+  tflite_flutter: ^0.12.1
+
+  # Network
+  web_socket_channel: ^2.4.0
+  dio: ^5.4.3+1
+
+  # Connectivity
+  connectivity_plus: ^5.0.2
+
+  # Permissions
+  permission_handler: ^11.3.1
+
+  # QR
+  qr_flutter: ^4.1.0
+  mobile_scanner: ^3.5.7
+
+  # Charts
+  fl_chart: ^0.67.0
+
+  # DI
+  get_it: ^7.6.7
+
+  # UI
+  google_fonts: ^6.2.1
+  lottie: ^3.1.0
+  flutter_animate: ^4.5.0
+  gap: ^3.0.1
+
+  # Bluetooth (simulated radio)
+  flutter_blue_plus: ^1.31.15
+
+  # USB-OTG serial — drives the production LoRa transport
+  # (TTGO T-Beam / Heltec LoRa 32 over USB-OTG cable).
+  usb_serial: ^0.5.2
+
+  # Location
+  geolocator: ^11.0.0
+  flutter_map: ^6.1.0
+  latlong2: ^0.9.0
+
+  # Utilities
+  uuid: ^4.3.3
+  shared_preferences: ^2.2.3
+  path_provider: ^2.1.2
+  rxdart: ^0.27.7
+  intl: ^0.19.0
+  supabase_flutter: ^2.12.2
+  google_sign_in: ^6.2.1
+  flutter_local_notifications: ^21.0.0
+
+  # Push notifications (FCM token registration — killed-state delivery)
+  firebase_core: ^3.6.0
+  firebase_messaging: ^15.1.3
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0
+  build_runner: ^2.4.8
+  drift_dev: ^2.14.1
+  mocktail: ^1.0.3
+  flutter_launcher_icons: ^0.14.3
+
+flutter:
+  uses-material-design: true
+
+  assets:
+    - assets/models/
+    - assets/animations/
+    - assets/branding/
+
+flutter_launcher_icons:
+  android: true
+  ios: false
+  image_path: assets/branding/veil_logo.png
+  min_sdk_android: 21
