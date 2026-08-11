@@ -1,11 +1,14 @@
 // Veil Friends List Screen
-// Home screen showing all paired friends with radio status
+// Home screen showing all paired friends with presence status
 
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../bloc/friends_bloc.dart';
 import '../repository/friends_repository.dart';
+import '../../../core/di/service_locator.dart';
+import '../../../core/services/presence_service.dart';
 import '../../../theme/colors.dart';
 import '../../../theme/typography.dart';
 
@@ -26,10 +29,30 @@ class FriendsListScreen extends StatefulWidget {
 }
 
 class _FriendsListScreenState extends State<FriendsListScreen> {
+  final _searchController = TextEditingController();
+  String _filter = '';
+  Set<String> _onlineIds = {};
+  StreamSubscription<Set<String>>? _presenceSub;
+
   @override
   void initState() {
     super.initState();
     context.read<FriendsBloc>().add(const FriendsLoadRequested());
+    _searchController.addListener(() {
+      setState(() => _filter = _searchController.text.trim().toLowerCase());
+    });
+    if (serviceLocator.isRegistered<PresenceService>()) {
+      _presenceSub = serviceLocator<PresenceService>()
+          .onlineUserIds
+          .listen((ids) => setState(() => _onlineIds = ids));
+    }
+  }
+
+  @override
+  void dispose() {
+    _presenceSub?.cancel();
+    _searchController.dispose();
+    super.dispose();
   }
 
   Future<void> _confirmDelete(BuildContext context, FriendListItem friend) async {
@@ -57,6 +80,7 @@ class _FriendsListScreenState extends State<FriendsListScreen> {
         ],
       ),
     );
+    if (!mounted) return;
     if (confirmed == true) {
       bloc.add(FriendDeleted(pairId: friend.pairId, friendId: friend.friendId));
     }
@@ -69,98 +93,145 @@ class _FriendsListScreenState extends State<FriendsListScreen> {
       appBar: AppBar(
         leading: Padding(
           padding: const EdgeInsets.only(left: 20),
-          child: Text('veil', style: VeilTypography.wordmark.copyWith(fontSize: 24)),
+          child: ShaderMask(
+            shaderCallback: (bounds) => const LinearGradient(
+              colors: [Color(0xFF9F67FF), Color(0xFF7C3AED)],
+            ).createShader(bounds),
+            child: Text('veil', style: VeilTypography.wordmark.copyWith(fontSize: 24, color: Colors.white)),
+          ),
         ),
         leadingWidth: 80,
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.refresh),
-            onPressed: () {
-              context.read<FriendsBloc>().add(const FriendsLoadRequested());
-            },
-            tooltip: 'Refresh',
-          ),
-          IconButton(
-            icon: const Icon(Icons.settings_outlined),
-            onPressed: widget.onSettingsTap,
-            tooltip: 'Settings',
-          ),
-          const SizedBox(width: 8),
+        actions: const [
+          SizedBox(width: 8),
         ],
       ),
-      body: RefreshIndicator(
-        onRefresh: () async {
-          context.read<FriendsBloc>().add(const FriendsLoadRequested());
-        },
-        color: VeilColors.purple,
-        backgroundColor: VeilColors.surface,
-        child: BlocBuilder<FriendsBloc, FriendsState>(
-          builder: (context, state) {
-            if (state is FriendsLoading) {
-              return const Center(
-                child: CircularProgressIndicator(color: VeilColors.purple),
-              );
-            }
-
-            if (state is FriendsError) {
-              return _ErrorState(message: state.message,
-                  onRetry: () => context.read<FriendsBloc>().add(const FriendsLoadRequested()));
-            }
-
-            final friends = (state is FriendsLoaded) ? state.friends : <FriendListItem>[];
-            final pending = (state is FriendsLoaded) ? state.pendingRequests : <PendingRequest>[];
-
-            if (friends.isEmpty && pending.isEmpty) {
-              return _EmptyState(onAddFriend: widget.onAddFriend);
-            }
-
-            return CustomScrollView(
-              slivers: [
-                // ─── Pending Requests ──────────────────────────────────────
-                if (pending.isNotEmpty) ...[
-                  SliverToBoxAdapter(
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
-                      child: Text('Pending requests', style: VeilTypography.labelMedium),
-                    ),
-                  ),
-                  SliverList(
-                    delegate: SliverChildBuilderDelegate(
-                      (context, i) => _PendingRequestTile(
-                        request: pending[i],
-                        onAccept: () => context.read<FriendsBloc>().add(
-                            FriendRequestAccepted(pending[i].requestId)),
-                      ).animate(delay: Duration(milliseconds: i * 80)).fadeIn().slideX(begin: -0.05),
-                      childCount: pending.length,
-                    ),
-                  ),
-                  const SliverToBoxAdapter(child: Divider(height: 24)),
-                ],
-
-                // ─── Friends ───────────────────────────────────────────────
-                if (friends.isNotEmpty) SliverToBoxAdapter(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
-                    child: Text('Connections', style: VeilTypography.labelMedium),
-                  ),
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+            child: TextField(
+              controller: _searchController,
+              style: VeilTypography.bodyMedium,
+              decoration: InputDecoration(
+                hintText: 'Search friends...',
+                hintStyle: VeilTypography.bodyMedium.copyWith(color: VeilColors.textMuted),
+                prefixIcon: const Icon(Icons.search_rounded, color: VeilColors.textMuted, size: 20),
+                suffixIcon: _filter.isNotEmpty
+                    ? IconButton(
+                        icon: const Icon(Icons.close_rounded, size: 18, color: VeilColors.textMuted),
+                        onPressed: () => _searchController.clear(),
+                      )
+                    : null,
+                filled: true,
+                fillColor: VeilColors.surface,
+                contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: const BorderSide(color: VeilColors.surfaceBorder),
                 ),
-
-                SliverList(
-                  delegate: SliverChildBuilderDelegate(
-                    (context, i) => _FriendTile(
-                      friend: friends[i],
-                      onTap: () => widget.onFriendTap(friends[i]),
-                      onLongPress: () => _confirmDelete(context, friends[i]),
-                    ).animate(delay: Duration(milliseconds: i * 80 + 50)).fadeIn().slideX(begin: -0.05),
-                    childCount: friends.length,
-                  ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: const BorderSide(color: VeilColors.surfaceBorder),
                 ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: const BorderSide(color: VeilColors.purple),
+                ),
+              ),
+            ),
+          ),
+          Expanded(
+            child: RefreshIndicator(
+              onRefresh: () async {
+                context.read<FriendsBloc>().add(const FriendsLoadRequested());
+              },
+              color: VeilColors.purple,
+              backgroundColor: VeilColors.surface,
+              child: BlocBuilder<FriendsBloc, FriendsState>(
+                builder: (context, state) {
+                  if (state is FriendsLoading || state is FriendsSearchResults) {
+                    return const Center(
+                      child: CircularProgressIndicator(color: VeilColors.purple),
+                    );
+                  }
 
-                const SliverToBoxAdapter(child: SizedBox(height: 100)),
-              ],
-            );
-          },
-        ),
+                  if (state is FriendsError) {
+                    return _ErrorState(message: state.message,
+                        onRetry: () => context.read<FriendsBloc>().add(const FriendsLoadRequested()));
+                  }
+
+                  final allFriends = (state is FriendsLoaded) ? state.friends : <FriendListItem>[];
+                  final pending = (state is FriendsLoaded) ? state.pendingRequests : <PendingRequest>[];
+
+                  final friends = _filter.isEmpty
+                      ? allFriends
+                      : allFriends.where((f) =>
+                          f.friendUsername.toLowerCase().contains(_filter)).toList();
+
+                  if (allFriends.isEmpty && pending.isEmpty) {
+                    return _EmptyState(onAddFriend: widget.onAddFriend);
+                  }
+
+                  if (friends.isEmpty && pending.isEmpty) {
+                    return Center(
+                      child: Text(
+                        'No friends match "$_filter"',
+                        style: VeilTypography.bodyMedium.copyWith(color: VeilColors.textMuted),
+                      ),
+                    );
+                  }
+
+                  return CustomScrollView(
+                    slivers: [
+                      // ─── Pending Requests ────────────────────────────────
+                      if (pending.isNotEmpty && _filter.isEmpty) ...[
+                        SliverToBoxAdapter(
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
+                            child: Text('Pending requests', style: VeilTypography.labelMedium),
+                          ),
+                        ),
+                        SliverList(
+                          delegate: SliverChildBuilderDelegate(
+                            (context, i) => _PendingRequestTile(
+                              request: pending[i],
+                              onAccept: () => context.read<FriendsBloc>().add(
+                                  FriendRequestAccepted(pending[i].requestId)),
+                            ).animate(delay: Duration(milliseconds: i * 80)).fadeIn().slideX(begin: -0.05),
+                            childCount: pending.length,
+                          ),
+                        ),
+                        const SliverToBoxAdapter(child: Divider(height: 24)),
+                      ],
+
+                      // ─── Friends ─────────────────────────────────────────
+                      if (friends.isNotEmpty) SliverToBoxAdapter(
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
+                          child: Text('Connections', style: VeilTypography.labelMedium),
+                        ),
+                      ),
+
+                      SliverList(
+                        delegate: SliverChildBuilderDelegate(
+                          (context, i) => _FriendTile(
+                            friend: friends[i],
+                            isOnline: _onlineIds.contains(friends[i].friendId),
+                            onTap: () => widget.onFriendTap(friends[i]),
+                            onLongPress: () => _confirmDelete(context, friends[i]),
+                          ).animate(delay: Duration(milliseconds: i * 80 + 50)).fadeIn().slideX(begin: -0.05),
+                          childCount: friends.length,
+                        ),
+                      ),
+
+                      const SliverToBoxAdapter(child: SizedBox(height: 100)),
+                    ],
+                  );
+                },
+              ),
+            ),
+          ),
+        ],
       ),
       floatingActionButton: FloatingActionButton(
         onPressed: widget.onAddFriend,
@@ -175,10 +246,12 @@ class _FriendsListScreenState extends State<FriendsListScreen> {
 
 class _FriendTile extends StatefulWidget {
   final FriendListItem friend;
+  final bool isOnline;
   final VoidCallback onTap;
   final VoidCallback? onLongPress;
   const _FriendTile({
     required this.friend,
+    required this.isOnline,
     required this.onTap,
     this.onLongPress,
   });
@@ -223,7 +296,7 @@ class _FriendTileState extends State<_FriendTile>
           ),
           child: Row(
             children: [
-              _StatusDot(isOnline: false, isRadio: false, pulseCtrl: _pulseCtrl),
+              _StatusDot(isOnline: widget.isOnline, isRadio: false, pulseCtrl: _pulseCtrl),
               const SizedBox(width: 14),
 
               // Avatar
@@ -254,9 +327,11 @@ class _FriendTileState extends State<_FriendTile>
                     Text(widget.friend.friendUsername, style: VeilTypography.titleMedium),
                     const SizedBox(height: 2),
                     Text(
-                      'Offline',
+                      widget.isOnline ? 'Online' : 'Away',
                       style: VeilTypography.bodySmall.copyWith(
-                        color: VeilColors.textMuted,
+                        color: widget.isOnline
+                            ? VeilColors.signalGreen
+                            : VeilColors.textMuted,
                       ),
                     ),
                   ],

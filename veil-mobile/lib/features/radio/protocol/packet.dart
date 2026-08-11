@@ -9,6 +9,10 @@ enum PacketType {
   ack,          // Acknowledgment
   freqSwitch,   // Frequency change notification
   relay,        // Mesh relay packet
+  voiceStart,   // Walkie-talkie PTT press-down (session claim)
+  voiceFrame,   // Walkie-talkie audio chunk
+  voiceEnd,     // Walkie-talkie PTT release
+  unknown,      // Sentinel for forward-compat: any newer type lands here
 }
 
 class RadioPacket extends Equatable {
@@ -46,17 +50,25 @@ class RadioPacket extends Equatable {
     'pv':    protocolVersion,
   };
 
-  factory RadioPacket.fromJson(Map<String, dynamic> json) => RadioPacket(
-    packetId:         json['pid'] as String,
-    fromId:           json['fid'] as String,
-    toId:             json['tid'] as String,
-    encryptedPayload: json['ep']  as String,
-    signature:        json['sig'] as String,
-    timestamp:        json['ts']  as int,
-    hopCount:         json['hop'] as int? ?? 0,
-    type:             PacketType.values[json['typ'] as int? ?? 0],
-    protocolVersion:  json['pv']  as int? ?? 1,
-  );
+  factory RadioPacket.fromJson(Map<String, dynamic> json) {
+    final typIdx = json['typ'] as int? ?? 0;
+    // Forward-compat: any packet type our build doesn't know lands on
+    // `unknown` instead of throwing. The receive loop drops it cleanly.
+    final type = (typIdx >= 0 && typIdx < PacketType.values.length - 1)
+        ? PacketType.values[typIdx]
+        : PacketType.unknown;
+    return RadioPacket(
+      packetId:         json['pid'] as String,
+      fromId:           json['fid'] as String,
+      toId:             json['tid'] as String,
+      encryptedPayload: json['ep']  as String,
+      signature:        json['sig'] as String,
+      timestamp:        json['ts']  as int,
+      hopCount:         json['hop'] as int? ?? 0,
+      type:             type,
+      protocolVersion:  json['pv']  as int? ?? 1,
+    );
+  }
 
   RadioPacket withIncrementedHop() => RadioPacket(
     packetId:         packetId,

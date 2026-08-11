@@ -38,9 +38,11 @@ class AuthUnauthenticated extends AuthState {
 
 class AuthError extends AuthState {
   final String message;
-  const AuthError(this.message);
+  // Unique per-emission so BlocListener fires even when the message is identical.
+  final int _ts;
+  AuthError(this.message) : _ts = DateTime.now().microsecondsSinceEpoch;
   @override
-  List<Object?> get props => [message];
+  List<Object?> get props => [message, _ts];
 }
 
 class AuthKeyGenerating extends AuthState {
@@ -50,16 +52,19 @@ class AuthKeyGenerating extends AuthState {
   List<Object?> get props => [step];
 }
 
-class AuthEmailConfirmationPending extends AuthState {
+/// OTP code was sent — show the OTP input screen.
+/// [otpType] is either 'signup' or 'recovery'.
+class AuthOtpPending extends AuthState {
   final String email;
-  const AuthEmailConfirmationPending({required this.email});
+  final String otpType;
+  final String? error;
+  final int _ts;
+  AuthOtpPending({required this.email, required this.otpType, this.error}) : _ts = DateTime.now().microsecondsSinceEpoch;
   @override
-  List<Object?> get props => [email];
+  List<Object?> get props => [email, otpType, error, _ts];
 }
 
-class AuthPasswordResetSent extends AuthState {
-  final String email;
-  const AuthPasswordResetSent({required this.email});
-  @override
-  List<Object?> get props => [email];
+/// Recovery OTP verified — user must now set a new password.
+class AuthPasswordUpdateRequired extends AuthState {
+  const AuthPasswordUpdateRequired();
 }

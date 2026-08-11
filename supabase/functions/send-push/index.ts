@@ -90,10 +90,11 @@ Deno.serve(async (req: Request) => {
   }
 
   try {
-    const { to_user_id, title, body } = await req.json() as {
+    const { to_user_id, title, body, friend_id } = await req.json() as {
       to_user_id: string;
       title: string;
       body: string;
+      friend_id?: string;
     };
 
     if (!to_user_id || !title || !body) {
@@ -103,11 +104,14 @@ Deno.serve(async (req: Request) => {
       );
     }
 
+    const supabaseUrl = Deno.env.get('SUPABASE_URL');
+    const supabaseServiceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+    if (!supabaseUrl || !supabaseServiceRoleKey) {
+      throw new Error('Missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY');
+    }
+
     // Look up the recipient's FCM token using the service role key (bypasses RLS)
-    const supabase = createClient(
-      Deno.env.get('SUPABASE_URL')!,
-      Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
-    );
+    const supabase = createClient(supabaseUrl, supabaseServiceRoleKey);
 
     const { data: row, error } = await supabase
       .from('fcm_tokens')
@@ -141,6 +145,7 @@ Deno.serve(async (req: Request) => {
         message: {
           token: row.token,
           notification: { title, body },
+          data: friend_id ? { friend_id } : undefined,
           android: {
             priority: 'HIGH',
             notification: {

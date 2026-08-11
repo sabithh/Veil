@@ -4,7 +4,7 @@ part of 'local_db.dart';
 
 // ignore_for_file: type=lint
 class $FriendConfigsTable extends FriendConfigs
-    with TableInfo<$FriendConfigsTable, FriendConfig> {
+    with TableInfo<$FriendConfigsTable, StoredFriend> {
   @override
   final GeneratedDatabase attachedDatabase;
   final String? _alias;
@@ -32,12 +32,6 @@ class $FriendConfigsTable extends FriendConfigs
   late final GeneratedColumn<String> friendPublicKey = GeneratedColumn<String>(
       'friend_public_key', aliasedName, false,
       type: DriftSqlType.string, requiredDuringInsert: true);
-  static const VerificationMeta _sharedEncryptionKeyMeta =
-      const VerificationMeta('sharedEncryptionKey');
-  @override
-  late final GeneratedColumn<String> sharedEncryptionKey =
-      GeneratedColumn<String>('shared_encryption_key', aliasedName, false,
-          type: DriftSqlType.string, requiredDuringInsert: true);
   static const VerificationMeta _primaryFrequencyMeta =
       const VerificationMeta('primaryFrequency');
   @override
@@ -92,7 +86,6 @@ class $FriendConfigsTable extends FriendConfigs
         friendId,
         friendUsername,
         friendPublicKey,
-        sharedEncryptionKey,
         primaryFrequency,
         backupFrequencies,
         beaconPattern,
@@ -107,7 +100,7 @@ class $FriendConfigsTable extends FriendConfigs
   String get actualTableName => $name;
   static const String $name = 'friend_configs';
   @override
-  VerificationContext validateIntegrity(Insertable<FriendConfig> instance,
+  VerificationContext validateIntegrity(Insertable<StoredFriend> instance,
       {bool isInserting = false}) {
     final context = VerificationContext();
     final data = instance.toColumns(true);
@@ -137,14 +130,6 @@ class $FriendConfigsTable extends FriendConfigs
               data['friend_public_key']!, _friendPublicKeyMeta));
     } else if (isInserting) {
       context.missing(_friendPublicKeyMeta);
-    }
-    if (data.containsKey('shared_encryption_key')) {
-      context.handle(
-          _sharedEncryptionKeyMeta,
-          sharedEncryptionKey.isAcceptableOrUnknown(
-              data['shared_encryption_key']!, _sharedEncryptionKeyMeta));
-    } else if (isInserting) {
-      context.missing(_sharedEncryptionKeyMeta);
     }
     if (data.containsKey('primary_frequency')) {
       context.handle(
@@ -198,9 +183,9 @@ class $FriendConfigsTable extends FriendConfigs
   @override
   Set<GeneratedColumn> get $primaryKey => {id};
   @override
-  FriendConfig map(Map<String, dynamic> data, {String? tablePrefix}) {
+  StoredFriend map(Map<String, dynamic> data, {String? tablePrefix}) {
     final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
-    return FriendConfig(
+    return StoredFriend(
       id: attachedDatabase.typeMapping
           .read(DriftSqlType.string, data['${effectivePrefix}id'])!,
       friendId: attachedDatabase.typeMapping
@@ -209,9 +194,6 @@ class $FriendConfigsTable extends FriendConfigs
           DriftSqlType.string, data['${effectivePrefix}friend_username'])!,
       friendPublicKey: attachedDatabase.typeMapping.read(
           DriftSqlType.string, data['${effectivePrefix}friend_public_key'])!,
-      sharedEncryptionKey: attachedDatabase.typeMapping.read(
-          DriftSqlType.string,
-          data['${effectivePrefix}shared_encryption_key'])!,
       primaryFrequency: attachedDatabase.typeMapping.read(
           DriftSqlType.double, data['${effectivePrefix}primary_frequency'])!,
       backupFrequencies: attachedDatabase.typeMapping.read(
@@ -235,12 +217,11 @@ class $FriendConfigsTable extends FriendConfigs
   }
 }
 
-class FriendConfig extends DataClass implements Insertable<FriendConfig> {
+class StoredFriend extends DataClass implements Insertable<StoredFriend> {
   final String id;
   final String friendId;
   final String friendUsername;
   final String friendPublicKey;
-  final String sharedEncryptionKey;
   final double primaryFrequency;
   final String backupFrequencies;
   final String beaconPattern;
@@ -248,12 +229,11 @@ class FriendConfig extends DataClass implements Insertable<FriendConfig> {
   final int protocolVersion;
   final DateTime pairedAt;
   final DateTime updatedAt;
-  const FriendConfig(
+  const StoredFriend(
       {required this.id,
       required this.friendId,
       required this.friendUsername,
       required this.friendPublicKey,
-      required this.sharedEncryptionKey,
       required this.primaryFrequency,
       required this.backupFrequencies,
       required this.beaconPattern,
@@ -268,7 +248,6 @@ class FriendConfig extends DataClass implements Insertable<FriendConfig> {
     map['friend_id'] = Variable<String>(friendId);
     map['friend_username'] = Variable<String>(friendUsername);
     map['friend_public_key'] = Variable<String>(friendPublicKey);
-    map['shared_encryption_key'] = Variable<String>(sharedEncryptionKey);
     map['primary_frequency'] = Variable<double>(primaryFrequency);
     map['backup_frequencies'] = Variable<String>(backupFrequencies);
     map['beacon_pattern'] = Variable<String>(beaconPattern);
@@ -285,7 +264,6 @@ class FriendConfig extends DataClass implements Insertable<FriendConfig> {
       friendId: Value(friendId),
       friendUsername: Value(friendUsername),
       friendPublicKey: Value(friendPublicKey),
-      sharedEncryptionKey: Value(sharedEncryptionKey),
       primaryFrequency: Value(primaryFrequency),
       backupFrequencies: Value(backupFrequencies),
       beaconPattern: Value(beaconPattern),
@@ -296,16 +274,14 @@ class FriendConfig extends DataClass implements Insertable<FriendConfig> {
     );
   }
 
-  factory FriendConfig.fromJson(Map<String, dynamic> json,
+  factory StoredFriend.fromJson(Map<String, dynamic> json,
       {ValueSerializer? serializer}) {
     serializer ??= driftRuntimeOptions.defaultSerializer;
-    return FriendConfig(
+    return StoredFriend(
       id: serializer.fromJson<String>(json['id']),
       friendId: serializer.fromJson<String>(json['friendId']),
       friendUsername: serializer.fromJson<String>(json['friendUsername']),
       friendPublicKey: serializer.fromJson<String>(json['friendPublicKey']),
-      sharedEncryptionKey:
-          serializer.fromJson<String>(json['sharedEncryptionKey']),
       primaryFrequency: serializer.fromJson<double>(json['primaryFrequency']),
       backupFrequencies: serializer.fromJson<String>(json['backupFrequencies']),
       beaconPattern: serializer.fromJson<String>(json['beaconPattern']),
@@ -324,7 +300,6 @@ class FriendConfig extends DataClass implements Insertable<FriendConfig> {
       'friendId': serializer.toJson<String>(friendId),
       'friendUsername': serializer.toJson<String>(friendUsername),
       'friendPublicKey': serializer.toJson<String>(friendPublicKey),
-      'sharedEncryptionKey': serializer.toJson<String>(sharedEncryptionKey),
       'primaryFrequency': serializer.toJson<double>(primaryFrequency),
       'backupFrequencies': serializer.toJson<String>(backupFrequencies),
       'beaconPattern': serializer.toJson<String>(beaconPattern),
@@ -335,12 +310,11 @@ class FriendConfig extends DataClass implements Insertable<FriendConfig> {
     };
   }
 
-  FriendConfig copyWith(
+  StoredFriend copyWith(
           {String? id,
           String? friendId,
           String? friendUsername,
           String? friendPublicKey,
-          String? sharedEncryptionKey,
           double? primaryFrequency,
           String? backupFrequencies,
           String? beaconPattern,
@@ -348,12 +322,11 @@ class FriendConfig extends DataClass implements Insertable<FriendConfig> {
           int? protocolVersion,
           DateTime? pairedAt,
           DateTime? updatedAt}) =>
-      FriendConfig(
+      StoredFriend(
         id: id ?? this.id,
         friendId: friendId ?? this.friendId,
         friendUsername: friendUsername ?? this.friendUsername,
         friendPublicKey: friendPublicKey ?? this.friendPublicKey,
-        sharedEncryptionKey: sharedEncryptionKey ?? this.sharedEncryptionKey,
         primaryFrequency: primaryFrequency ?? this.primaryFrequency,
         backupFrequencies: backupFrequencies ?? this.backupFrequencies,
         beaconPattern: beaconPattern ?? this.beaconPattern,
@@ -363,8 +336,8 @@ class FriendConfig extends DataClass implements Insertable<FriendConfig> {
         pairedAt: pairedAt ?? this.pairedAt,
         updatedAt: updatedAt ?? this.updatedAt,
       );
-  FriendConfig copyWithCompanion(FriendConfigsCompanion data) {
-    return FriendConfig(
+  StoredFriend copyWithCompanion(FriendConfigsCompanion data) {
+    return StoredFriend(
       id: data.id.present ? data.id.value : this.id,
       friendId: data.friendId.present ? data.friendId.value : this.friendId,
       friendUsername: data.friendUsername.present
@@ -373,9 +346,6 @@ class FriendConfig extends DataClass implements Insertable<FriendConfig> {
       friendPublicKey: data.friendPublicKey.present
           ? data.friendPublicKey.value
           : this.friendPublicKey,
-      sharedEncryptionKey: data.sharedEncryptionKey.present
-          ? data.sharedEncryptionKey.value
-          : this.sharedEncryptionKey,
       primaryFrequency: data.primaryFrequency.present
           ? data.primaryFrequency.value
           : this.primaryFrequency,
@@ -398,12 +368,11 @@ class FriendConfig extends DataClass implements Insertable<FriendConfig> {
 
   @override
   String toString() {
-    return (StringBuffer('FriendConfig(')
+    return (StringBuffer('StoredFriend(')
           ..write('id: $id, ')
           ..write('friendId: $friendId, ')
           ..write('friendUsername: $friendUsername, ')
           ..write('friendPublicKey: $friendPublicKey, ')
-          ..write('sharedEncryptionKey: $sharedEncryptionKey, ')
           ..write('primaryFrequency: $primaryFrequency, ')
           ..write('backupFrequencies: $backupFrequencies, ')
           ..write('beaconPattern: $beaconPattern, ')
@@ -421,7 +390,6 @@ class FriendConfig extends DataClass implements Insertable<FriendConfig> {
       friendId,
       friendUsername,
       friendPublicKey,
-      sharedEncryptionKey,
       primaryFrequency,
       backupFrequencies,
       beaconPattern,
@@ -432,12 +400,11 @@ class FriendConfig extends DataClass implements Insertable<FriendConfig> {
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
-      (other is FriendConfig &&
+      (other is StoredFriend &&
           other.id == this.id &&
           other.friendId == this.friendId &&
           other.friendUsername == this.friendUsername &&
           other.friendPublicKey == this.friendPublicKey &&
-          other.sharedEncryptionKey == this.sharedEncryptionKey &&
           other.primaryFrequency == this.primaryFrequency &&
           other.backupFrequencies == this.backupFrequencies &&
           other.beaconPattern == this.beaconPattern &&
@@ -447,12 +414,11 @@ class FriendConfig extends DataClass implements Insertable<FriendConfig> {
           other.updatedAt == this.updatedAt);
 }
 
-class FriendConfigsCompanion extends UpdateCompanion<FriendConfig> {
+class FriendConfigsCompanion extends UpdateCompanion<StoredFriend> {
   final Value<String> id;
   final Value<String> friendId;
   final Value<String> friendUsername;
   final Value<String> friendPublicKey;
-  final Value<String> sharedEncryptionKey;
   final Value<double> primaryFrequency;
   final Value<String> backupFrequencies;
   final Value<String> beaconPattern;
@@ -466,7 +432,6 @@ class FriendConfigsCompanion extends UpdateCompanion<FriendConfig> {
     this.friendId = const Value.absent(),
     this.friendUsername = const Value.absent(),
     this.friendPublicKey = const Value.absent(),
-    this.sharedEncryptionKey = const Value.absent(),
     this.primaryFrequency = const Value.absent(),
     this.backupFrequencies = const Value.absent(),
     this.beaconPattern = const Value.absent(),
@@ -481,7 +446,6 @@ class FriendConfigsCompanion extends UpdateCompanion<FriendConfig> {
     required String friendId,
     required String friendUsername,
     required String friendPublicKey,
-    required String sharedEncryptionKey,
     required double primaryFrequency,
     required String backupFrequencies,
     required String beaconPattern,
@@ -494,17 +458,15 @@ class FriendConfigsCompanion extends UpdateCompanion<FriendConfig> {
         friendId = Value(friendId),
         friendUsername = Value(friendUsername),
         friendPublicKey = Value(friendPublicKey),
-        sharedEncryptionKey = Value(sharedEncryptionKey),
         primaryFrequency = Value(primaryFrequency),
         backupFrequencies = Value(backupFrequencies),
         beaconPattern = Value(beaconPattern),
         pairedAt = Value(pairedAt);
-  static Insertable<FriendConfig> custom({
+  static Insertable<StoredFriend> custom({
     Expression<String>? id,
     Expression<String>? friendId,
     Expression<String>? friendUsername,
     Expression<String>? friendPublicKey,
-    Expression<String>? sharedEncryptionKey,
     Expression<double>? primaryFrequency,
     Expression<String>? backupFrequencies,
     Expression<String>? beaconPattern,
@@ -519,8 +481,6 @@ class FriendConfigsCompanion extends UpdateCompanion<FriendConfig> {
       if (friendId != null) 'friend_id': friendId,
       if (friendUsername != null) 'friend_username': friendUsername,
       if (friendPublicKey != null) 'friend_public_key': friendPublicKey,
-      if (sharedEncryptionKey != null)
-        'shared_encryption_key': sharedEncryptionKey,
       if (primaryFrequency != null) 'primary_frequency': primaryFrequency,
       if (backupFrequencies != null) 'backup_frequencies': backupFrequencies,
       if (beaconPattern != null) 'beacon_pattern': beaconPattern,
@@ -538,7 +498,6 @@ class FriendConfigsCompanion extends UpdateCompanion<FriendConfig> {
       Value<String>? friendId,
       Value<String>? friendUsername,
       Value<String>? friendPublicKey,
-      Value<String>? sharedEncryptionKey,
       Value<double>? primaryFrequency,
       Value<String>? backupFrequencies,
       Value<String>? beaconPattern,
@@ -552,7 +511,6 @@ class FriendConfigsCompanion extends UpdateCompanion<FriendConfig> {
       friendId: friendId ?? this.friendId,
       friendUsername: friendUsername ?? this.friendUsername,
       friendPublicKey: friendPublicKey ?? this.friendPublicKey,
-      sharedEncryptionKey: sharedEncryptionKey ?? this.sharedEncryptionKey,
       primaryFrequency: primaryFrequency ?? this.primaryFrequency,
       backupFrequencies: backupFrequencies ?? this.backupFrequencies,
       beaconPattern: beaconPattern ?? this.beaconPattern,
@@ -579,10 +537,6 @@ class FriendConfigsCompanion extends UpdateCompanion<FriendConfig> {
     }
     if (friendPublicKey.present) {
       map['friend_public_key'] = Variable<String>(friendPublicKey.value);
-    }
-    if (sharedEncryptionKey.present) {
-      map['shared_encryption_key'] =
-          Variable<String>(sharedEncryptionKey.value);
     }
     if (primaryFrequency.present) {
       map['primary_frequency'] = Variable<double>(primaryFrequency.value);
@@ -619,7 +573,6 @@ class FriendConfigsCompanion extends UpdateCompanion<FriendConfig> {
           ..write('friendId: $friendId, ')
           ..write('friendUsername: $friendUsername, ')
           ..write('friendPublicKey: $friendPublicKey, ')
-          ..write('sharedEncryptionKey: $sharedEncryptionKey, ')
           ..write('primaryFrequency: $primaryFrequency, ')
           ..write('backupFrequencies: $backupFrequencies, ')
           ..write('beaconPattern: $beaconPattern, ')
@@ -1960,6 +1913,389 @@ class SpectrumObservationsCompanion
   }
 }
 
+class $MeshOutboxTable extends MeshOutbox
+    with TableInfo<$MeshOutboxTable, MeshOutboxData> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $MeshOutboxTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _packetIdMeta =
+      const VerificationMeta('packetId');
+  @override
+  late final GeneratedColumn<String> packetId = GeneratedColumn<String>(
+      'packet_id', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _toIdMeta = const VerificationMeta('toId');
+  @override
+  late final GeneratedColumn<String> toId = GeneratedColumn<String>(
+      'to_id', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _relayIdMeta =
+      const VerificationMeta('relayId');
+  @override
+  late final GeneratedColumn<String> relayId = GeneratedColumn<String>(
+      'relay_id', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _payloadMeta =
+      const VerificationMeta('payload');
+  @override
+  late final GeneratedColumn<String> payload = GeneratedColumn<String>(
+      'payload', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _attemptsMeta =
+      const VerificationMeta('attempts');
+  @override
+  late final GeneratedColumn<int> attempts = GeneratedColumn<int>(
+      'attempts', aliasedName, false,
+      type: DriftSqlType.int,
+      requiredDuringInsert: false,
+      defaultValue: const Constant(0));
+  static const VerificationMeta _createdAtMeta =
+      const VerificationMeta('createdAt');
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+      'created_at', aliasedName, false,
+      type: DriftSqlType.dateTime,
+      requiredDuringInsert: false,
+      defaultValue: currentDateAndTime);
+  static const VerificationMeta _expiresAtMeta =
+      const VerificationMeta('expiresAt');
+  @override
+  late final GeneratedColumn<DateTime> expiresAt = GeneratedColumn<DateTime>(
+      'expires_at', aliasedName, false,
+      type: DriftSqlType.dateTime, requiredDuringInsert: true);
+  @override
+  List<GeneratedColumn> get $columns =>
+      [packetId, toId, relayId, payload, attempts, createdAt, expiresAt];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'mesh_outbox';
+  @override
+  VerificationContext validateIntegrity(Insertable<MeshOutboxData> instance,
+      {bool isInserting = false}) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('packet_id')) {
+      context.handle(_packetIdMeta,
+          packetId.isAcceptableOrUnknown(data['packet_id']!, _packetIdMeta));
+    } else if (isInserting) {
+      context.missing(_packetIdMeta);
+    }
+    if (data.containsKey('to_id')) {
+      context.handle(
+          _toIdMeta, toId.isAcceptableOrUnknown(data['to_id']!, _toIdMeta));
+    } else if (isInserting) {
+      context.missing(_toIdMeta);
+    }
+    if (data.containsKey('relay_id')) {
+      context.handle(_relayIdMeta,
+          relayId.isAcceptableOrUnknown(data['relay_id']!, _relayIdMeta));
+    } else if (isInserting) {
+      context.missing(_relayIdMeta);
+    }
+    if (data.containsKey('payload')) {
+      context.handle(_payloadMeta,
+          payload.isAcceptableOrUnknown(data['payload']!, _payloadMeta));
+    } else if (isInserting) {
+      context.missing(_payloadMeta);
+    }
+    if (data.containsKey('attempts')) {
+      context.handle(_attemptsMeta,
+          attempts.isAcceptableOrUnknown(data['attempts']!, _attemptsMeta));
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(_createdAtMeta,
+          createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta));
+    }
+    if (data.containsKey('expires_at')) {
+      context.handle(_expiresAtMeta,
+          expiresAt.isAcceptableOrUnknown(data['expires_at']!, _expiresAtMeta));
+    } else if (isInserting) {
+      context.missing(_expiresAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {packetId};
+  @override
+  MeshOutboxData map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return MeshOutboxData(
+      packetId: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}packet_id'])!,
+      toId: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}to_id'])!,
+      relayId: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}relay_id'])!,
+      payload: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}payload'])!,
+      attempts: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}attempts'])!,
+      createdAt: attachedDatabase.typeMapping
+          .read(DriftSqlType.dateTime, data['${effectivePrefix}created_at'])!,
+      expiresAt: attachedDatabase.typeMapping
+          .read(DriftSqlType.dateTime, data['${effectivePrefix}expires_at'])!,
+    );
+  }
+
+  @override
+  $MeshOutboxTable createAlias(String alias) {
+    return $MeshOutboxTable(attachedDatabase, alias);
+  }
+}
+
+class MeshOutboxData extends DataClass implements Insertable<MeshOutboxData> {
+  final String packetId;
+  final String toId;
+  final String relayId;
+  final String payload;
+  final int attempts;
+  final DateTime createdAt;
+  final DateTime expiresAt;
+  const MeshOutboxData(
+      {required this.packetId,
+      required this.toId,
+      required this.relayId,
+      required this.payload,
+      required this.attempts,
+      required this.createdAt,
+      required this.expiresAt});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['packet_id'] = Variable<String>(packetId);
+    map['to_id'] = Variable<String>(toId);
+    map['relay_id'] = Variable<String>(relayId);
+    map['payload'] = Variable<String>(payload);
+    map['attempts'] = Variable<int>(attempts);
+    map['created_at'] = Variable<DateTime>(createdAt);
+    map['expires_at'] = Variable<DateTime>(expiresAt);
+    return map;
+  }
+
+  MeshOutboxCompanion toCompanion(bool nullToAbsent) {
+    return MeshOutboxCompanion(
+      packetId: Value(packetId),
+      toId: Value(toId),
+      relayId: Value(relayId),
+      payload: Value(payload),
+      attempts: Value(attempts),
+      createdAt: Value(createdAt),
+      expiresAt: Value(expiresAt),
+    );
+  }
+
+  factory MeshOutboxData.fromJson(Map<String, dynamic> json,
+      {ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return MeshOutboxData(
+      packetId: serializer.fromJson<String>(json['packetId']),
+      toId: serializer.fromJson<String>(json['toId']),
+      relayId: serializer.fromJson<String>(json['relayId']),
+      payload: serializer.fromJson<String>(json['payload']),
+      attempts: serializer.fromJson<int>(json['attempts']),
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+      expiresAt: serializer.fromJson<DateTime>(json['expiresAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'packetId': serializer.toJson<String>(packetId),
+      'toId': serializer.toJson<String>(toId),
+      'relayId': serializer.toJson<String>(relayId),
+      'payload': serializer.toJson<String>(payload),
+      'attempts': serializer.toJson<int>(attempts),
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+      'expiresAt': serializer.toJson<DateTime>(expiresAt),
+    };
+  }
+
+  MeshOutboxData copyWith(
+          {String? packetId,
+          String? toId,
+          String? relayId,
+          String? payload,
+          int? attempts,
+          DateTime? createdAt,
+          DateTime? expiresAt}) =>
+      MeshOutboxData(
+        packetId: packetId ?? this.packetId,
+        toId: toId ?? this.toId,
+        relayId: relayId ?? this.relayId,
+        payload: payload ?? this.payload,
+        attempts: attempts ?? this.attempts,
+        createdAt: createdAt ?? this.createdAt,
+        expiresAt: expiresAt ?? this.expiresAt,
+      );
+  MeshOutboxData copyWithCompanion(MeshOutboxCompanion data) {
+    return MeshOutboxData(
+      packetId: data.packetId.present ? data.packetId.value : this.packetId,
+      toId: data.toId.present ? data.toId.value : this.toId,
+      relayId: data.relayId.present ? data.relayId.value : this.relayId,
+      payload: data.payload.present ? data.payload.value : this.payload,
+      attempts: data.attempts.present ? data.attempts.value : this.attempts,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      expiresAt: data.expiresAt.present ? data.expiresAt.value : this.expiresAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('MeshOutboxData(')
+          ..write('packetId: $packetId, ')
+          ..write('toId: $toId, ')
+          ..write('relayId: $relayId, ')
+          ..write('payload: $payload, ')
+          ..write('attempts: $attempts, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('expiresAt: $expiresAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+      packetId, toId, relayId, payload, attempts, createdAt, expiresAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is MeshOutboxData &&
+          other.packetId == this.packetId &&
+          other.toId == this.toId &&
+          other.relayId == this.relayId &&
+          other.payload == this.payload &&
+          other.attempts == this.attempts &&
+          other.createdAt == this.createdAt &&
+          other.expiresAt == this.expiresAt);
+}
+
+class MeshOutboxCompanion extends UpdateCompanion<MeshOutboxData> {
+  final Value<String> packetId;
+  final Value<String> toId;
+  final Value<String> relayId;
+  final Value<String> payload;
+  final Value<int> attempts;
+  final Value<DateTime> createdAt;
+  final Value<DateTime> expiresAt;
+  final Value<int> rowid;
+  const MeshOutboxCompanion({
+    this.packetId = const Value.absent(),
+    this.toId = const Value.absent(),
+    this.relayId = const Value.absent(),
+    this.payload = const Value.absent(),
+    this.attempts = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.expiresAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  MeshOutboxCompanion.insert({
+    required String packetId,
+    required String toId,
+    required String relayId,
+    required String payload,
+    this.attempts = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    required DateTime expiresAt,
+    this.rowid = const Value.absent(),
+  })  : packetId = Value(packetId),
+        toId = Value(toId),
+        relayId = Value(relayId),
+        payload = Value(payload),
+        expiresAt = Value(expiresAt);
+  static Insertable<MeshOutboxData> custom({
+    Expression<String>? packetId,
+    Expression<String>? toId,
+    Expression<String>? relayId,
+    Expression<String>? payload,
+    Expression<int>? attempts,
+    Expression<DateTime>? createdAt,
+    Expression<DateTime>? expiresAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (packetId != null) 'packet_id': packetId,
+      if (toId != null) 'to_id': toId,
+      if (relayId != null) 'relay_id': relayId,
+      if (payload != null) 'payload': payload,
+      if (attempts != null) 'attempts': attempts,
+      if (createdAt != null) 'created_at': createdAt,
+      if (expiresAt != null) 'expires_at': expiresAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  MeshOutboxCompanion copyWith(
+      {Value<String>? packetId,
+      Value<String>? toId,
+      Value<String>? relayId,
+      Value<String>? payload,
+      Value<int>? attempts,
+      Value<DateTime>? createdAt,
+      Value<DateTime>? expiresAt,
+      Value<int>? rowid}) {
+    return MeshOutboxCompanion(
+      packetId: packetId ?? this.packetId,
+      toId: toId ?? this.toId,
+      relayId: relayId ?? this.relayId,
+      payload: payload ?? this.payload,
+      attempts: attempts ?? this.attempts,
+      createdAt: createdAt ?? this.createdAt,
+      expiresAt: expiresAt ?? this.expiresAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (packetId.present) {
+      map['packet_id'] = Variable<String>(packetId.value);
+    }
+    if (toId.present) {
+      map['to_id'] = Variable<String>(toId.value);
+    }
+    if (relayId.present) {
+      map['relay_id'] = Variable<String>(relayId.value);
+    }
+    if (payload.present) {
+      map['payload'] = Variable<String>(payload.value);
+    }
+    if (attempts.present) {
+      map['attempts'] = Variable<int>(attempts.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
+    if (expiresAt.present) {
+      map['expires_at'] = Variable<DateTime>(expiresAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('MeshOutboxCompanion(')
+          ..write('packetId: $packetId, ')
+          ..write('toId: $toId, ')
+          ..write('relayId: $relayId, ')
+          ..write('payload: $payload, ')
+          ..write('attempts: $attempts, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('expiresAt: $expiresAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$VeilLocalDatabase extends GeneratedDatabase {
   _$VeilLocalDatabase(QueryExecutor e) : super(e);
   $VeilLocalDatabaseManager get managers => $VeilLocalDatabaseManager(this);
@@ -1968,12 +2304,18 @@ abstract class _$VeilLocalDatabase extends GeneratedDatabase {
   late final $RadioStatesTable radioStates = $RadioStatesTable(this);
   late final $SpectrumObservationsTable spectrumObservations =
       $SpectrumObservationsTable(this);
+  late final $MeshOutboxTable meshOutbox = $MeshOutboxTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
   @override
-  List<DatabaseSchemaEntity> get allSchemaEntities =>
-      [friendConfigs, localMessages, radioStates, spectrumObservations];
+  List<DatabaseSchemaEntity> get allSchemaEntities => [
+        friendConfigs,
+        localMessages,
+        radioStates,
+        spectrumObservations,
+        meshOutbox
+      ];
 }
 
 typedef $$FriendConfigsTableCreateCompanionBuilder = FriendConfigsCompanion
@@ -1982,7 +2324,6 @@ typedef $$FriendConfigsTableCreateCompanionBuilder = FriendConfigsCompanion
   required String friendId,
   required String friendUsername,
   required String friendPublicKey,
-  required String sharedEncryptionKey,
   required double primaryFrequency,
   required String backupFrequencies,
   required String beaconPattern,
@@ -1998,7 +2339,6 @@ typedef $$FriendConfigsTableUpdateCompanionBuilder = FriendConfigsCompanion
   Value<String> friendId,
   Value<String> friendUsername,
   Value<String> friendPublicKey,
-  Value<String> sharedEncryptionKey,
   Value<double> primaryFrequency,
   Value<String> backupFrequencies,
   Value<String> beaconPattern,
@@ -2009,29 +2349,296 @@ typedef $$FriendConfigsTableUpdateCompanionBuilder = FriendConfigsCompanion
   Value<int> rowid,
 });
 
+final class $$FriendConfigsTableReferences extends BaseReferences<
+    _$VeilLocalDatabase, $FriendConfigsTable, StoredFriend> {
+  $$FriendConfigsTableReferences(
+      super.$_db, super.$_table, super.$_typedResult);
+
+  static MultiTypedResultKey<$LocalMessagesTable, List<LocalMessage>>
+      _localMessagesRefsTable(_$VeilLocalDatabase db) =>
+          MultiTypedResultKey.fromTable(db.localMessages,
+              aliasName: $_aliasNameGenerator(
+                  db.friendConfigs.friendId, db.localMessages.friendId));
+
+  $$LocalMessagesTableProcessedTableManager get localMessagesRefs {
+    final manager = $$LocalMessagesTableTableManager($_db, $_db.localMessages)
+        .filter((f) => f.friendId.friendId($_item.friendId));
+
+    final cache = $_typedResult.readTableOrNull(_localMessagesRefsTable($_db));
+    return ProcessedTableManager(
+        manager.$state.copyWith(prefetchedData: cache));
+  }
+
+  static MultiTypedResultKey<$RadioStatesTable, List<RadioState>>
+      _radioStatesRefsTable(_$VeilLocalDatabase db) =>
+          MultiTypedResultKey.fromTable(db.radioStates,
+              aliasName: $_aliasNameGenerator(
+                  db.friendConfigs.friendId, db.radioStates.friendId));
+
+  $$RadioStatesTableProcessedTableManager get radioStatesRefs {
+    final manager = $$RadioStatesTableTableManager($_db, $_db.radioStates)
+        .filter((f) => f.friendId.friendId($_item.friendId));
+
+    final cache = $_typedResult.readTableOrNull(_radioStatesRefsTable($_db));
+    return ProcessedTableManager(
+        manager.$state.copyWith(prefetchedData: cache));
+  }
+}
+
+class $$FriendConfigsTableFilterComposer
+    extends Composer<_$VeilLocalDatabase, $FriendConfigsTable> {
+  $$FriendConfigsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+      column: $table.id, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get friendId => $composableBuilder(
+      column: $table.friendId, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get friendUsername => $composableBuilder(
+      column: $table.friendUsername,
+      builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get friendPublicKey => $composableBuilder(
+      column: $table.friendPublicKey,
+      builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<double> get primaryFrequency => $composableBuilder(
+      column: $table.primaryFrequency,
+      builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get backupFrequencies => $composableBuilder(
+      column: $table.backupFrequencies,
+      builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get beaconPattern => $composableBuilder(
+      column: $table.beaconPattern, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get beaconIntervalSeconds => $composableBuilder(
+      column: $table.beaconIntervalSeconds,
+      builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get protocolVersion => $composableBuilder(
+      column: $table.protocolVersion,
+      builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<DateTime> get pairedAt => $composableBuilder(
+      column: $table.pairedAt, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+      column: $table.updatedAt, builder: (column) => ColumnFilters(column));
+
+  Expression<bool> localMessagesRefs(
+      Expression<bool> Function($$LocalMessagesTableFilterComposer f) f) {
+    final $$LocalMessagesTableFilterComposer composer = $composerBuilder(
+        composer: this,
+        getCurrentColumn: (t) => t.friendId,
+        referencedTable: $db.localMessages,
+        getReferencedColumn: (t) => t.friendId,
+        builder: (joinBuilder,
+                {$addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer}) =>
+            $$LocalMessagesTableFilterComposer(
+              $db: $db,
+              $table: $db.localMessages,
+              $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+              joinBuilder: joinBuilder,
+              $removeJoinBuilderFromRootComposer:
+                  $removeJoinBuilderFromRootComposer,
+            ));
+    return f(composer);
+  }
+
+  Expression<bool> radioStatesRefs(
+      Expression<bool> Function($$RadioStatesTableFilterComposer f) f) {
+    final $$RadioStatesTableFilterComposer composer = $composerBuilder(
+        composer: this,
+        getCurrentColumn: (t) => t.friendId,
+        referencedTable: $db.radioStates,
+        getReferencedColumn: (t) => t.friendId,
+        builder: (joinBuilder,
+                {$addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer}) =>
+            $$RadioStatesTableFilterComposer(
+              $db: $db,
+              $table: $db.radioStates,
+              $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+              joinBuilder: joinBuilder,
+              $removeJoinBuilderFromRootComposer:
+                  $removeJoinBuilderFromRootComposer,
+            ));
+    return f(composer);
+  }
+}
+
+class $$FriendConfigsTableOrderingComposer
+    extends Composer<_$VeilLocalDatabase, $FriendConfigsTable> {
+  $$FriendConfigsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+      column: $table.id, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get friendId => $composableBuilder(
+      column: $table.friendId, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get friendUsername => $composableBuilder(
+      column: $table.friendUsername,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get friendPublicKey => $composableBuilder(
+      column: $table.friendPublicKey,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<double> get primaryFrequency => $composableBuilder(
+      column: $table.primaryFrequency,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get backupFrequencies => $composableBuilder(
+      column: $table.backupFrequencies,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get beaconPattern => $composableBuilder(
+      column: $table.beaconPattern,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get beaconIntervalSeconds => $composableBuilder(
+      column: $table.beaconIntervalSeconds,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get protocolVersion => $composableBuilder(
+      column: $table.protocolVersion,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<DateTime> get pairedAt => $composableBuilder(
+      column: $table.pairedAt, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+      column: $table.updatedAt, builder: (column) => ColumnOrderings(column));
+}
+
+class $$FriendConfigsTableAnnotationComposer
+    extends Composer<_$VeilLocalDatabase, $FriendConfigsTable> {
+  $$FriendConfigsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get friendId =>
+      $composableBuilder(column: $table.friendId, builder: (column) => column);
+
+  GeneratedColumn<String> get friendUsername => $composableBuilder(
+      column: $table.friendUsername, builder: (column) => column);
+
+  GeneratedColumn<String> get friendPublicKey => $composableBuilder(
+      column: $table.friendPublicKey, builder: (column) => column);
+
+  GeneratedColumn<double> get primaryFrequency => $composableBuilder(
+      column: $table.primaryFrequency, builder: (column) => column);
+
+  GeneratedColumn<String> get backupFrequencies => $composableBuilder(
+      column: $table.backupFrequencies, builder: (column) => column);
+
+  GeneratedColumn<String> get beaconPattern => $composableBuilder(
+      column: $table.beaconPattern, builder: (column) => column);
+
+  GeneratedColumn<int> get beaconIntervalSeconds => $composableBuilder(
+      column: $table.beaconIntervalSeconds, builder: (column) => column);
+
+  GeneratedColumn<int> get protocolVersion => $composableBuilder(
+      column: $table.protocolVersion, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get pairedAt =>
+      $composableBuilder(column: $table.pairedAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+
+  Expression<T> localMessagesRefs<T extends Object>(
+      Expression<T> Function($$LocalMessagesTableAnnotationComposer a) f) {
+    final $$LocalMessagesTableAnnotationComposer composer = $composerBuilder(
+        composer: this,
+        getCurrentColumn: (t) => t.friendId,
+        referencedTable: $db.localMessages,
+        getReferencedColumn: (t) => t.friendId,
+        builder: (joinBuilder,
+                {$addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer}) =>
+            $$LocalMessagesTableAnnotationComposer(
+              $db: $db,
+              $table: $db.localMessages,
+              $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+              joinBuilder: joinBuilder,
+              $removeJoinBuilderFromRootComposer:
+                  $removeJoinBuilderFromRootComposer,
+            ));
+    return f(composer);
+  }
+
+  Expression<T> radioStatesRefs<T extends Object>(
+      Expression<T> Function($$RadioStatesTableAnnotationComposer a) f) {
+    final $$RadioStatesTableAnnotationComposer composer = $composerBuilder(
+        composer: this,
+        getCurrentColumn: (t) => t.friendId,
+        referencedTable: $db.radioStates,
+        getReferencedColumn: (t) => t.friendId,
+        builder: (joinBuilder,
+                {$addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer}) =>
+            $$RadioStatesTableAnnotationComposer(
+              $db: $db,
+              $table: $db.radioStates,
+              $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+              joinBuilder: joinBuilder,
+              $removeJoinBuilderFromRootComposer:
+                  $removeJoinBuilderFromRootComposer,
+            ));
+    return f(composer);
+  }
+}
+
 class $$FriendConfigsTableTableManager extends RootTableManager<
     _$VeilLocalDatabase,
     $FriendConfigsTable,
-    FriendConfig,
+    StoredFriend,
     $$FriendConfigsTableFilterComposer,
     $$FriendConfigsTableOrderingComposer,
+    $$FriendConfigsTableAnnotationComposer,
     $$FriendConfigsTableCreateCompanionBuilder,
-    $$FriendConfigsTableUpdateCompanionBuilder> {
+    $$FriendConfigsTableUpdateCompanionBuilder,
+    (StoredFriend, $$FriendConfigsTableReferences),
+    StoredFriend,
+    PrefetchHooks Function({bool localMessagesRefs, bool radioStatesRefs})> {
   $$FriendConfigsTableTableManager(
       _$VeilLocalDatabase db, $FriendConfigsTable table)
       : super(TableManagerState(
           db: db,
           table: table,
-          filteringComposer:
-              $$FriendConfigsTableFilterComposer(ComposerState(db, table)),
-          orderingComposer:
-              $$FriendConfigsTableOrderingComposer(ComposerState(db, table)),
+          createFilteringComposer: () =>
+              $$FriendConfigsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$FriendConfigsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$FriendConfigsTableAnnotationComposer($db: db, $table: table),
           updateCompanionCallback: ({
             Value<String> id = const Value.absent(),
             Value<String> friendId = const Value.absent(),
             Value<String> friendUsername = const Value.absent(),
             Value<String> friendPublicKey = const Value.absent(),
-            Value<String> sharedEncryptionKey = const Value.absent(),
             Value<double> primaryFrequency = const Value.absent(),
             Value<String> backupFrequencies = const Value.absent(),
             Value<String> beaconPattern = const Value.absent(),
@@ -2046,7 +2653,6 @@ class $$FriendConfigsTableTableManager extends RootTableManager<
             friendId: friendId,
             friendUsername: friendUsername,
             friendPublicKey: friendPublicKey,
-            sharedEncryptionKey: sharedEncryptionKey,
             primaryFrequency: primaryFrequency,
             backupFrequencies: backupFrequencies,
             beaconPattern: beaconPattern,
@@ -2061,7 +2667,6 @@ class $$FriendConfigsTableTableManager extends RootTableManager<
             required String friendId,
             required String friendUsername,
             required String friendPublicKey,
-            required String sharedEncryptionKey,
             required double primaryFrequency,
             required String backupFrequencies,
             required String beaconPattern,
@@ -2076,7 +2681,6 @@ class $$FriendConfigsTableTableManager extends RootTableManager<
             friendId: friendId,
             friendUsername: friendUsername,
             friendPublicKey: friendPublicKey,
-            sharedEncryptionKey: sharedEncryptionKey,
             primaryFrequency: primaryFrequency,
             backupFrequencies: backupFrequencies,
             beaconPattern: beaconPattern,
@@ -2086,163 +2690,66 @@ class $$FriendConfigsTableTableManager extends RootTableManager<
             updatedAt: updatedAt,
             rowid: rowid,
           ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (
+                    e.readTable(table),
+                    $$FriendConfigsTableReferences(db, table, e)
+                  ))
+              .toList(),
+          prefetchHooksCallback: (
+              {localMessagesRefs = false, radioStatesRefs = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [
+                if (localMessagesRefs) db.localMessages,
+                if (radioStatesRefs) db.radioStates
+              ],
+              addJoins: null,
+              getPrefetchedDataCallback: (items) async {
+                return [
+                  if (localMessagesRefs)
+                    await $_getPrefetchedData(
+                        currentTable: table,
+                        referencedTable: $$FriendConfigsTableReferences
+                            ._localMessagesRefsTable(db),
+                        managerFromTypedResult: (p0) =>
+                            $$FriendConfigsTableReferences(db, table, p0)
+                                .localMessagesRefs,
+                        referencedItemsForCurrentItem:
+                            (item, referencedItems) => referencedItems
+                                .where((e) => e.friendId == item.friendId),
+                        typedResults: items),
+                  if (radioStatesRefs)
+                    await $_getPrefetchedData(
+                        currentTable: table,
+                        referencedTable: $$FriendConfigsTableReferences
+                            ._radioStatesRefsTable(db),
+                        managerFromTypedResult: (p0) =>
+                            $$FriendConfigsTableReferences(db, table, p0)
+                                .radioStatesRefs,
+                        referencedItemsForCurrentItem:
+                            (item, referencedItems) => referencedItems
+                                .where((e) => e.friendId == item.friendId),
+                        typedResults: items)
+                ];
+              },
+            );
+          },
         ));
 }
 
-class $$FriendConfigsTableFilterComposer
-    extends FilterComposer<_$VeilLocalDatabase, $FriendConfigsTable> {
-  $$FriendConfigsTableFilterComposer(super.$state);
-  ColumnFilters<String> get id => $state.composableBuilder(
-      column: $state.table.id,
-      builder: (column, joinBuilders) =>
-          ColumnFilters(column, joinBuilders: joinBuilders));
-
-  ColumnFilters<String> get friendId => $state.composableBuilder(
-      column: $state.table.friendId,
-      builder: (column, joinBuilders) =>
-          ColumnFilters(column, joinBuilders: joinBuilders));
-
-  ColumnFilters<String> get friendUsername => $state.composableBuilder(
-      column: $state.table.friendUsername,
-      builder: (column, joinBuilders) =>
-          ColumnFilters(column, joinBuilders: joinBuilders));
-
-  ColumnFilters<String> get friendPublicKey => $state.composableBuilder(
-      column: $state.table.friendPublicKey,
-      builder: (column, joinBuilders) =>
-          ColumnFilters(column, joinBuilders: joinBuilders));
-
-  ColumnFilters<String> get sharedEncryptionKey => $state.composableBuilder(
-      column: $state.table.sharedEncryptionKey,
-      builder: (column, joinBuilders) =>
-          ColumnFilters(column, joinBuilders: joinBuilders));
-
-  ColumnFilters<double> get primaryFrequency => $state.composableBuilder(
-      column: $state.table.primaryFrequency,
-      builder: (column, joinBuilders) =>
-          ColumnFilters(column, joinBuilders: joinBuilders));
-
-  ColumnFilters<String> get backupFrequencies => $state.composableBuilder(
-      column: $state.table.backupFrequencies,
-      builder: (column, joinBuilders) =>
-          ColumnFilters(column, joinBuilders: joinBuilders));
-
-  ColumnFilters<String> get beaconPattern => $state.composableBuilder(
-      column: $state.table.beaconPattern,
-      builder: (column, joinBuilders) =>
-          ColumnFilters(column, joinBuilders: joinBuilders));
-
-  ColumnFilters<int> get beaconIntervalSeconds => $state.composableBuilder(
-      column: $state.table.beaconIntervalSeconds,
-      builder: (column, joinBuilders) =>
-          ColumnFilters(column, joinBuilders: joinBuilders));
-
-  ColumnFilters<int> get protocolVersion => $state.composableBuilder(
-      column: $state.table.protocolVersion,
-      builder: (column, joinBuilders) =>
-          ColumnFilters(column, joinBuilders: joinBuilders));
-
-  ColumnFilters<DateTime> get pairedAt => $state.composableBuilder(
-      column: $state.table.pairedAt,
-      builder: (column, joinBuilders) =>
-          ColumnFilters(column, joinBuilders: joinBuilders));
-
-  ColumnFilters<DateTime> get updatedAt => $state.composableBuilder(
-      column: $state.table.updatedAt,
-      builder: (column, joinBuilders) =>
-          ColumnFilters(column, joinBuilders: joinBuilders));
-
-  ComposableFilter localMessagesRefs(
-      ComposableFilter Function($$LocalMessagesTableFilterComposer f) f) {
-    final $$LocalMessagesTableFilterComposer composer = $state.composerBuilder(
-        composer: this,
-        getCurrentColumn: (t) => t.friendId,
-        referencedTable: $state.db.localMessages,
-        getReferencedColumn: (t) => t.friendId,
-        builder: (joinBuilder, parentComposers) =>
-            $$LocalMessagesTableFilterComposer(ComposerState($state.db,
-                $state.db.localMessages, joinBuilder, parentComposers)));
-    return f(composer);
-  }
-
-  ComposableFilter radioStatesRefs(
-      ComposableFilter Function($$RadioStatesTableFilterComposer f) f) {
-    final $$RadioStatesTableFilterComposer composer = $state.composerBuilder(
-        composer: this,
-        getCurrentColumn: (t) => t.friendId,
-        referencedTable: $state.db.radioStates,
-        getReferencedColumn: (t) => t.friendId,
-        builder: (joinBuilder, parentComposers) =>
-            $$RadioStatesTableFilterComposer(ComposerState($state.db,
-                $state.db.radioStates, joinBuilder, parentComposers)));
-    return f(composer);
-  }
-}
-
-class $$FriendConfigsTableOrderingComposer
-    extends OrderingComposer<_$VeilLocalDatabase, $FriendConfigsTable> {
-  $$FriendConfigsTableOrderingComposer(super.$state);
-  ColumnOrderings<String> get id => $state.composableBuilder(
-      column: $state.table.id,
-      builder: (column, joinBuilders) =>
-          ColumnOrderings(column, joinBuilders: joinBuilders));
-
-  ColumnOrderings<String> get friendId => $state.composableBuilder(
-      column: $state.table.friendId,
-      builder: (column, joinBuilders) =>
-          ColumnOrderings(column, joinBuilders: joinBuilders));
-
-  ColumnOrderings<String> get friendUsername => $state.composableBuilder(
-      column: $state.table.friendUsername,
-      builder: (column, joinBuilders) =>
-          ColumnOrderings(column, joinBuilders: joinBuilders));
-
-  ColumnOrderings<String> get friendPublicKey => $state.composableBuilder(
-      column: $state.table.friendPublicKey,
-      builder: (column, joinBuilders) =>
-          ColumnOrderings(column, joinBuilders: joinBuilders));
-
-  ColumnOrderings<String> get sharedEncryptionKey => $state.composableBuilder(
-      column: $state.table.sharedEncryptionKey,
-      builder: (column, joinBuilders) =>
-          ColumnOrderings(column, joinBuilders: joinBuilders));
-
-  ColumnOrderings<double> get primaryFrequency => $state.composableBuilder(
-      column: $state.table.primaryFrequency,
-      builder: (column, joinBuilders) =>
-          ColumnOrderings(column, joinBuilders: joinBuilders));
-
-  ColumnOrderings<String> get backupFrequencies => $state.composableBuilder(
-      column: $state.table.backupFrequencies,
-      builder: (column, joinBuilders) =>
-          ColumnOrderings(column, joinBuilders: joinBuilders));
-
-  ColumnOrderings<String> get beaconPattern => $state.composableBuilder(
-      column: $state.table.beaconPattern,
-      builder: (column, joinBuilders) =>
-          ColumnOrderings(column, joinBuilders: joinBuilders));
-
-  ColumnOrderings<int> get beaconIntervalSeconds => $state.composableBuilder(
-      column: $state.table.beaconIntervalSeconds,
-      builder: (column, joinBuilders) =>
-          ColumnOrderings(column, joinBuilders: joinBuilders));
-
-  ColumnOrderings<int> get protocolVersion => $state.composableBuilder(
-      column: $state.table.protocolVersion,
-      builder: (column, joinBuilders) =>
-          ColumnOrderings(column, joinBuilders: joinBuilders));
-
-  ColumnOrderings<DateTime> get pairedAt => $state.composableBuilder(
-      column: $state.table.pairedAt,
-      builder: (column, joinBuilders) =>
-          ColumnOrderings(column, joinBuilders: joinBuilders));
-
-  ColumnOrderings<DateTime> get updatedAt => $state.composableBuilder(
-      column: $state.table.updatedAt,
-      builder: (column, joinBuilders) =>
-          ColumnOrderings(column, joinBuilders: joinBuilders));
-}
-
+typedef $$FriendConfigsTableProcessedTableManager = ProcessedTableManager<
+    _$VeilLocalDatabase,
+    $FriendConfigsTable,
+    StoredFriend,
+    $$FriendConfigsTableFilterComposer,
+    $$FriendConfigsTableOrderingComposer,
+    $$FriendConfigsTableAnnotationComposer,
+    $$FriendConfigsTableCreateCompanionBuilder,
+    $$FriendConfigsTableUpdateCompanionBuilder,
+    (StoredFriend, $$FriendConfigsTableReferences),
+    StoredFriend,
+    PrefetchHooks Function({bool localMessagesRefs, bool radioStatesRefs})>;
 typedef $$LocalMessagesTableCreateCompanionBuilder = LocalMessagesCompanion
     Function({
   required String id,
@@ -2268,23 +2775,204 @@ typedef $$LocalMessagesTableUpdateCompanionBuilder = LocalMessagesCompanion
   Value<int> rowid,
 });
 
+final class $$LocalMessagesTableReferences extends BaseReferences<
+    _$VeilLocalDatabase, $LocalMessagesTable, LocalMessage> {
+  $$LocalMessagesTableReferences(
+      super.$_db, super.$_table, super.$_typedResult);
+
+  static $FriendConfigsTable _friendIdTable(_$VeilLocalDatabase db) =>
+      db.friendConfigs.createAlias($_aliasNameGenerator(
+          db.localMessages.friendId, db.friendConfigs.friendId));
+
+  $$FriendConfigsTableProcessedTableManager? get friendId {
+    if ($_item.friendId == null) return null;
+    final manager = $$FriendConfigsTableTableManager($_db, $_db.friendConfigs)
+        .filter((f) => f.friendId($_item.friendId!));
+    final item = $_typedResult.readTableOrNull(_friendIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+        manager.$state.copyWith(prefetchedData: [item]));
+  }
+}
+
+class $$LocalMessagesTableFilterComposer
+    extends Composer<_$VeilLocalDatabase, $LocalMessagesTable> {
+  $$LocalMessagesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+      column: $table.id, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get encryptedContent => $composableBuilder(
+      column: $table.encryptedContent,
+      builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<bool> get isSent => $composableBuilder(
+      column: $table.isSent, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get status => $composableBuilder(
+      column: $table.status, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get channel => $composableBuilder(
+      column: $table.channel, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<DateTime> get timestamp => $composableBuilder(
+      column: $table.timestamp, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<DateTime> get createdAt => $composableBuilder(
+      column: $table.createdAt, builder: (column) => ColumnFilters(column));
+
+  $$FriendConfigsTableFilterComposer get friendId {
+    final $$FriendConfigsTableFilterComposer composer = $composerBuilder(
+        composer: this,
+        getCurrentColumn: (t) => t.friendId,
+        referencedTable: $db.friendConfigs,
+        getReferencedColumn: (t) => t.friendId,
+        builder: (joinBuilder,
+                {$addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer}) =>
+            $$FriendConfigsTableFilterComposer(
+              $db: $db,
+              $table: $db.friendConfigs,
+              $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+              joinBuilder: joinBuilder,
+              $removeJoinBuilderFromRootComposer:
+                  $removeJoinBuilderFromRootComposer,
+            ));
+    return composer;
+  }
+}
+
+class $$LocalMessagesTableOrderingComposer
+    extends Composer<_$VeilLocalDatabase, $LocalMessagesTable> {
+  $$LocalMessagesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+      column: $table.id, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get encryptedContent => $composableBuilder(
+      column: $table.encryptedContent,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<bool> get isSent => $composableBuilder(
+      column: $table.isSent, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get status => $composableBuilder(
+      column: $table.status, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get channel => $composableBuilder(
+      column: $table.channel, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<DateTime> get timestamp => $composableBuilder(
+      column: $table.timestamp, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<DateTime> get createdAt => $composableBuilder(
+      column: $table.createdAt, builder: (column) => ColumnOrderings(column));
+
+  $$FriendConfigsTableOrderingComposer get friendId {
+    final $$FriendConfigsTableOrderingComposer composer = $composerBuilder(
+        composer: this,
+        getCurrentColumn: (t) => t.friendId,
+        referencedTable: $db.friendConfigs,
+        getReferencedColumn: (t) => t.friendId,
+        builder: (joinBuilder,
+                {$addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer}) =>
+            $$FriendConfigsTableOrderingComposer(
+              $db: $db,
+              $table: $db.friendConfigs,
+              $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+              joinBuilder: joinBuilder,
+              $removeJoinBuilderFromRootComposer:
+                  $removeJoinBuilderFromRootComposer,
+            ));
+    return composer;
+  }
+}
+
+class $$LocalMessagesTableAnnotationComposer
+    extends Composer<_$VeilLocalDatabase, $LocalMessagesTable> {
+  $$LocalMessagesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get encryptedContent => $composableBuilder(
+      column: $table.encryptedContent, builder: (column) => column);
+
+  GeneratedColumn<bool> get isSent =>
+      $composableBuilder(column: $table.isSent, builder: (column) => column);
+
+  GeneratedColumn<int> get status =>
+      $composableBuilder(column: $table.status, builder: (column) => column);
+
+  GeneratedColumn<int> get channel =>
+      $composableBuilder(column: $table.channel, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get timestamp =>
+      $composableBuilder(column: $table.timestamp, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  $$FriendConfigsTableAnnotationComposer get friendId {
+    final $$FriendConfigsTableAnnotationComposer composer = $composerBuilder(
+        composer: this,
+        getCurrentColumn: (t) => t.friendId,
+        referencedTable: $db.friendConfigs,
+        getReferencedColumn: (t) => t.friendId,
+        builder: (joinBuilder,
+                {$addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer}) =>
+            $$FriendConfigsTableAnnotationComposer(
+              $db: $db,
+              $table: $db.friendConfigs,
+              $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+              joinBuilder: joinBuilder,
+              $removeJoinBuilderFromRootComposer:
+                  $removeJoinBuilderFromRootComposer,
+            ));
+    return composer;
+  }
+}
+
 class $$LocalMessagesTableTableManager extends RootTableManager<
     _$VeilLocalDatabase,
     $LocalMessagesTable,
     LocalMessage,
     $$LocalMessagesTableFilterComposer,
     $$LocalMessagesTableOrderingComposer,
+    $$LocalMessagesTableAnnotationComposer,
     $$LocalMessagesTableCreateCompanionBuilder,
-    $$LocalMessagesTableUpdateCompanionBuilder> {
+    $$LocalMessagesTableUpdateCompanionBuilder,
+    (LocalMessage, $$LocalMessagesTableReferences),
+    LocalMessage,
+    PrefetchHooks Function({bool friendId})> {
   $$LocalMessagesTableTableManager(
       _$VeilLocalDatabase db, $LocalMessagesTable table)
       : super(TableManagerState(
           db: db,
           table: table,
-          filteringComposer:
-              $$LocalMessagesTableFilterComposer(ComposerState(db, table)),
-          orderingComposer:
-              $$LocalMessagesTableOrderingComposer(ComposerState(db, table)),
+          createFilteringComposer: () =>
+              $$LocalMessagesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$LocalMessagesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$LocalMessagesTableAnnotationComposer($db: db, $table: table),
           updateCompanionCallback: ({
             Value<String> id = const Value.absent(),
             Value<String> friendId = const Value.absent(),
@@ -2329,112 +3017,63 @@ class $$LocalMessagesTableTableManager extends RootTableManager<
             createdAt: createdAt,
             rowid: rowid,
           ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (
+                    e.readTable(table),
+                    $$LocalMessagesTableReferences(db, table, e)
+                  ))
+              .toList(),
+          prefetchHooksCallback: ({friendId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins: <
+                  T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic>>(state) {
+                if (friendId) {
+                  state = state.withJoin(
+                    currentTable: table,
+                    currentColumn: table.friendId,
+                    referencedTable:
+                        $$LocalMessagesTableReferences._friendIdTable(db),
+                    referencedColumn: $$LocalMessagesTableReferences
+                        ._friendIdTable(db)
+                        .friendId,
+                  ) as T;
+                }
+
+                return state;
+              },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
         ));
 }
 
-class $$LocalMessagesTableFilterComposer
-    extends FilterComposer<_$VeilLocalDatabase, $LocalMessagesTable> {
-  $$LocalMessagesTableFilterComposer(super.$state);
-  ColumnFilters<String> get id => $state.composableBuilder(
-      column: $state.table.id,
-      builder: (column, joinBuilders) =>
-          ColumnFilters(column, joinBuilders: joinBuilders));
-
-  ColumnFilters<String> get encryptedContent => $state.composableBuilder(
-      column: $state.table.encryptedContent,
-      builder: (column, joinBuilders) =>
-          ColumnFilters(column, joinBuilders: joinBuilders));
-
-  ColumnFilters<bool> get isSent => $state.composableBuilder(
-      column: $state.table.isSent,
-      builder: (column, joinBuilders) =>
-          ColumnFilters(column, joinBuilders: joinBuilders));
-
-  ColumnFilters<int> get status => $state.composableBuilder(
-      column: $state.table.status,
-      builder: (column, joinBuilders) =>
-          ColumnFilters(column, joinBuilders: joinBuilders));
-
-  ColumnFilters<int> get channel => $state.composableBuilder(
-      column: $state.table.channel,
-      builder: (column, joinBuilders) =>
-          ColumnFilters(column, joinBuilders: joinBuilders));
-
-  ColumnFilters<DateTime> get timestamp => $state.composableBuilder(
-      column: $state.table.timestamp,
-      builder: (column, joinBuilders) =>
-          ColumnFilters(column, joinBuilders: joinBuilders));
-
-  ColumnFilters<DateTime> get createdAt => $state.composableBuilder(
-      column: $state.table.createdAt,
-      builder: (column, joinBuilders) =>
-          ColumnFilters(column, joinBuilders: joinBuilders));
-
-  $$FriendConfigsTableFilterComposer get friendId {
-    final $$FriendConfigsTableFilterComposer composer = $state.composerBuilder(
-        composer: this,
-        getCurrentColumn: (t) => t.friendId,
-        referencedTable: $state.db.friendConfigs,
-        getReferencedColumn: (t) => t.friendId,
-        builder: (joinBuilder, parentComposers) =>
-            $$FriendConfigsTableFilterComposer(ComposerState($state.db,
-                $state.db.friendConfigs, joinBuilder, parentComposers)));
-    return composer;
-  }
-}
-
-class $$LocalMessagesTableOrderingComposer
-    extends OrderingComposer<_$VeilLocalDatabase, $LocalMessagesTable> {
-  $$LocalMessagesTableOrderingComposer(super.$state);
-  ColumnOrderings<String> get id => $state.composableBuilder(
-      column: $state.table.id,
-      builder: (column, joinBuilders) =>
-          ColumnOrderings(column, joinBuilders: joinBuilders));
-
-  ColumnOrderings<String> get encryptedContent => $state.composableBuilder(
-      column: $state.table.encryptedContent,
-      builder: (column, joinBuilders) =>
-          ColumnOrderings(column, joinBuilders: joinBuilders));
-
-  ColumnOrderings<bool> get isSent => $state.composableBuilder(
-      column: $state.table.isSent,
-      builder: (column, joinBuilders) =>
-          ColumnOrderings(column, joinBuilders: joinBuilders));
-
-  ColumnOrderings<int> get status => $state.composableBuilder(
-      column: $state.table.status,
-      builder: (column, joinBuilders) =>
-          ColumnOrderings(column, joinBuilders: joinBuilders));
-
-  ColumnOrderings<int> get channel => $state.composableBuilder(
-      column: $state.table.channel,
-      builder: (column, joinBuilders) =>
-          ColumnOrderings(column, joinBuilders: joinBuilders));
-
-  ColumnOrderings<DateTime> get timestamp => $state.composableBuilder(
-      column: $state.table.timestamp,
-      builder: (column, joinBuilders) =>
-          ColumnOrderings(column, joinBuilders: joinBuilders));
-
-  ColumnOrderings<DateTime> get createdAt => $state.composableBuilder(
-      column: $state.table.createdAt,
-      builder: (column, joinBuilders) =>
-          ColumnOrderings(column, joinBuilders: joinBuilders));
-
-  $$FriendConfigsTableOrderingComposer get friendId {
-    final $$FriendConfigsTableOrderingComposer composer =
-        $state.composerBuilder(
-            composer: this,
-            getCurrentColumn: (t) => t.friendId,
-            referencedTable: $state.db.friendConfigs,
-            getReferencedColumn: (t) => t.friendId,
-            builder: (joinBuilder, parentComposers) =>
-                $$FriendConfigsTableOrderingComposer(ComposerState($state.db,
-                    $state.db.friendConfigs, joinBuilder, parentComposers)));
-    return composer;
-  }
-}
-
+typedef $$LocalMessagesTableProcessedTableManager = ProcessedTableManager<
+    _$VeilLocalDatabase,
+    $LocalMessagesTable,
+    LocalMessage,
+    $$LocalMessagesTableFilterComposer,
+    $$LocalMessagesTableOrderingComposer,
+    $$LocalMessagesTableAnnotationComposer,
+    $$LocalMessagesTableCreateCompanionBuilder,
+    $$LocalMessagesTableUpdateCompanionBuilder,
+    (LocalMessage, $$LocalMessagesTableReferences),
+    LocalMessage,
+    PrefetchHooks Function({bool friendId})>;
 typedef $$RadioStatesTableCreateCompanionBuilder = RadioStatesCompanion
     Function({
   required String friendId,
@@ -2460,23 +3099,206 @@ typedef $$RadioStatesTableUpdateCompanionBuilder = RadioStatesCompanion
   Value<int> rowid,
 });
 
+final class $$RadioStatesTableReferences
+    extends BaseReferences<_$VeilLocalDatabase, $RadioStatesTable, RadioState> {
+  $$RadioStatesTableReferences(super.$_db, super.$_table, super.$_typedResult);
+
+  static $FriendConfigsTable _friendIdTable(_$VeilLocalDatabase db) =>
+      db.friendConfigs.createAlias($_aliasNameGenerator(
+          db.radioStates.friendId, db.friendConfigs.friendId));
+
+  $$FriendConfigsTableProcessedTableManager? get friendId {
+    if ($_item.friendId == null) return null;
+    final manager = $$FriendConfigsTableTableManager($_db, $_db.friendConfigs)
+        .filter((f) => f.friendId($_item.friendId!));
+    final item = $_typedResult.readTableOrNull(_friendIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+        manager.$state.copyWith(prefetchedData: [item]));
+  }
+}
+
+class $$RadioStatesTableFilterComposer
+    extends Composer<_$VeilLocalDatabase, $RadioStatesTable> {
+  $$RadioStatesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<double> get activeFrequency => $composableBuilder(
+      column: $table.activeFrequency,
+      builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<double> get signalStrength => $composableBuilder(
+      column: $table.signalStrength,
+      builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<double> get quality => $composableBuilder(
+      column: $table.quality, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get hopCount => $composableBuilder(
+      column: $table.hopCount, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<bool> get isConnected => $composableBuilder(
+      column: $table.isConnected, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<DateTime> get lastBeaconAt => $composableBuilder(
+      column: $table.lastBeaconAt, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<DateTime> get connectedAt => $composableBuilder(
+      column: $table.connectedAt, builder: (column) => ColumnFilters(column));
+
+  $$FriendConfigsTableFilterComposer get friendId {
+    final $$FriendConfigsTableFilterComposer composer = $composerBuilder(
+        composer: this,
+        getCurrentColumn: (t) => t.friendId,
+        referencedTable: $db.friendConfigs,
+        getReferencedColumn: (t) => t.friendId,
+        builder: (joinBuilder,
+                {$addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer}) =>
+            $$FriendConfigsTableFilterComposer(
+              $db: $db,
+              $table: $db.friendConfigs,
+              $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+              joinBuilder: joinBuilder,
+              $removeJoinBuilderFromRootComposer:
+                  $removeJoinBuilderFromRootComposer,
+            ));
+    return composer;
+  }
+}
+
+class $$RadioStatesTableOrderingComposer
+    extends Composer<_$VeilLocalDatabase, $RadioStatesTable> {
+  $$RadioStatesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<double> get activeFrequency => $composableBuilder(
+      column: $table.activeFrequency,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<double> get signalStrength => $composableBuilder(
+      column: $table.signalStrength,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<double> get quality => $composableBuilder(
+      column: $table.quality, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get hopCount => $composableBuilder(
+      column: $table.hopCount, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<bool> get isConnected => $composableBuilder(
+      column: $table.isConnected, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<DateTime> get lastBeaconAt => $composableBuilder(
+      column: $table.lastBeaconAt,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<DateTime> get connectedAt => $composableBuilder(
+      column: $table.connectedAt, builder: (column) => ColumnOrderings(column));
+
+  $$FriendConfigsTableOrderingComposer get friendId {
+    final $$FriendConfigsTableOrderingComposer composer = $composerBuilder(
+        composer: this,
+        getCurrentColumn: (t) => t.friendId,
+        referencedTable: $db.friendConfigs,
+        getReferencedColumn: (t) => t.friendId,
+        builder: (joinBuilder,
+                {$addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer}) =>
+            $$FriendConfigsTableOrderingComposer(
+              $db: $db,
+              $table: $db.friendConfigs,
+              $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+              joinBuilder: joinBuilder,
+              $removeJoinBuilderFromRootComposer:
+                  $removeJoinBuilderFromRootComposer,
+            ));
+    return composer;
+  }
+}
+
+class $$RadioStatesTableAnnotationComposer
+    extends Composer<_$VeilLocalDatabase, $RadioStatesTable> {
+  $$RadioStatesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<double> get activeFrequency => $composableBuilder(
+      column: $table.activeFrequency, builder: (column) => column);
+
+  GeneratedColumn<double> get signalStrength => $composableBuilder(
+      column: $table.signalStrength, builder: (column) => column);
+
+  GeneratedColumn<double> get quality =>
+      $composableBuilder(column: $table.quality, builder: (column) => column);
+
+  GeneratedColumn<int> get hopCount =>
+      $composableBuilder(column: $table.hopCount, builder: (column) => column);
+
+  GeneratedColumn<bool> get isConnected => $composableBuilder(
+      column: $table.isConnected, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get lastBeaconAt => $composableBuilder(
+      column: $table.lastBeaconAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get connectedAt => $composableBuilder(
+      column: $table.connectedAt, builder: (column) => column);
+
+  $$FriendConfigsTableAnnotationComposer get friendId {
+    final $$FriendConfigsTableAnnotationComposer composer = $composerBuilder(
+        composer: this,
+        getCurrentColumn: (t) => t.friendId,
+        referencedTable: $db.friendConfigs,
+        getReferencedColumn: (t) => t.friendId,
+        builder: (joinBuilder,
+                {$addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer}) =>
+            $$FriendConfigsTableAnnotationComposer(
+              $db: $db,
+              $table: $db.friendConfigs,
+              $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+              joinBuilder: joinBuilder,
+              $removeJoinBuilderFromRootComposer:
+                  $removeJoinBuilderFromRootComposer,
+            ));
+    return composer;
+  }
+}
+
 class $$RadioStatesTableTableManager extends RootTableManager<
     _$VeilLocalDatabase,
     $RadioStatesTable,
     RadioState,
     $$RadioStatesTableFilterComposer,
     $$RadioStatesTableOrderingComposer,
+    $$RadioStatesTableAnnotationComposer,
     $$RadioStatesTableCreateCompanionBuilder,
-    $$RadioStatesTableUpdateCompanionBuilder> {
+    $$RadioStatesTableUpdateCompanionBuilder,
+    (RadioState, $$RadioStatesTableReferences),
+    RadioState,
+    PrefetchHooks Function({bool friendId})> {
   $$RadioStatesTableTableManager(
       _$VeilLocalDatabase db, $RadioStatesTable table)
       : super(TableManagerState(
           db: db,
           table: table,
-          filteringComposer:
-              $$RadioStatesTableFilterComposer(ComposerState(db, table)),
-          orderingComposer:
-              $$RadioStatesTableOrderingComposer(ComposerState(db, table)),
+          createFilteringComposer: () =>
+              $$RadioStatesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$RadioStatesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$RadioStatesTableAnnotationComposer($db: db, $table: table),
           updateCompanionCallback: ({
             Value<String> friendId = const Value.absent(),
             Value<double> activeFrequency = const Value.absent(),
@@ -2521,112 +3343,63 @@ class $$RadioStatesTableTableManager extends RootTableManager<
             connectedAt: connectedAt,
             rowid: rowid,
           ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (
+                    e.readTable(table),
+                    $$RadioStatesTableReferences(db, table, e)
+                  ))
+              .toList(),
+          prefetchHooksCallback: ({friendId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins: <
+                  T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic>>(state) {
+                if (friendId) {
+                  state = state.withJoin(
+                    currentTable: table,
+                    currentColumn: table.friendId,
+                    referencedTable:
+                        $$RadioStatesTableReferences._friendIdTable(db),
+                    referencedColumn: $$RadioStatesTableReferences
+                        ._friendIdTable(db)
+                        .friendId,
+                  ) as T;
+                }
+
+                return state;
+              },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
         ));
 }
 
-class $$RadioStatesTableFilterComposer
-    extends FilterComposer<_$VeilLocalDatabase, $RadioStatesTable> {
-  $$RadioStatesTableFilterComposer(super.$state);
-  ColumnFilters<double> get activeFrequency => $state.composableBuilder(
-      column: $state.table.activeFrequency,
-      builder: (column, joinBuilders) =>
-          ColumnFilters(column, joinBuilders: joinBuilders));
-
-  ColumnFilters<double> get signalStrength => $state.composableBuilder(
-      column: $state.table.signalStrength,
-      builder: (column, joinBuilders) =>
-          ColumnFilters(column, joinBuilders: joinBuilders));
-
-  ColumnFilters<double> get quality => $state.composableBuilder(
-      column: $state.table.quality,
-      builder: (column, joinBuilders) =>
-          ColumnFilters(column, joinBuilders: joinBuilders));
-
-  ColumnFilters<int> get hopCount => $state.composableBuilder(
-      column: $state.table.hopCount,
-      builder: (column, joinBuilders) =>
-          ColumnFilters(column, joinBuilders: joinBuilders));
-
-  ColumnFilters<bool> get isConnected => $state.composableBuilder(
-      column: $state.table.isConnected,
-      builder: (column, joinBuilders) =>
-          ColumnFilters(column, joinBuilders: joinBuilders));
-
-  ColumnFilters<DateTime> get lastBeaconAt => $state.composableBuilder(
-      column: $state.table.lastBeaconAt,
-      builder: (column, joinBuilders) =>
-          ColumnFilters(column, joinBuilders: joinBuilders));
-
-  ColumnFilters<DateTime> get connectedAt => $state.composableBuilder(
-      column: $state.table.connectedAt,
-      builder: (column, joinBuilders) =>
-          ColumnFilters(column, joinBuilders: joinBuilders));
-
-  $$FriendConfigsTableFilterComposer get friendId {
-    final $$FriendConfigsTableFilterComposer composer = $state.composerBuilder(
-        composer: this,
-        getCurrentColumn: (t) => t.friendId,
-        referencedTable: $state.db.friendConfigs,
-        getReferencedColumn: (t) => t.friendId,
-        builder: (joinBuilder, parentComposers) =>
-            $$FriendConfigsTableFilterComposer(ComposerState($state.db,
-                $state.db.friendConfigs, joinBuilder, parentComposers)));
-    return composer;
-  }
-}
-
-class $$RadioStatesTableOrderingComposer
-    extends OrderingComposer<_$VeilLocalDatabase, $RadioStatesTable> {
-  $$RadioStatesTableOrderingComposer(super.$state);
-  ColumnOrderings<double> get activeFrequency => $state.composableBuilder(
-      column: $state.table.activeFrequency,
-      builder: (column, joinBuilders) =>
-          ColumnOrderings(column, joinBuilders: joinBuilders));
-
-  ColumnOrderings<double> get signalStrength => $state.composableBuilder(
-      column: $state.table.signalStrength,
-      builder: (column, joinBuilders) =>
-          ColumnOrderings(column, joinBuilders: joinBuilders));
-
-  ColumnOrderings<double> get quality => $state.composableBuilder(
-      column: $state.table.quality,
-      builder: (column, joinBuilders) =>
-          ColumnOrderings(column, joinBuilders: joinBuilders));
-
-  ColumnOrderings<int> get hopCount => $state.composableBuilder(
-      column: $state.table.hopCount,
-      builder: (column, joinBuilders) =>
-          ColumnOrderings(column, joinBuilders: joinBuilders));
-
-  ColumnOrderings<bool> get isConnected => $state.composableBuilder(
-      column: $state.table.isConnected,
-      builder: (column, joinBuilders) =>
-          ColumnOrderings(column, joinBuilders: joinBuilders));
-
-  ColumnOrderings<DateTime> get lastBeaconAt => $state.composableBuilder(
-      column: $state.table.lastBeaconAt,
-      builder: (column, joinBuilders) =>
-          ColumnOrderings(column, joinBuilders: joinBuilders));
-
-  ColumnOrderings<DateTime> get connectedAt => $state.composableBuilder(
-      column: $state.table.connectedAt,
-      builder: (column, joinBuilders) =>
-          ColumnOrderings(column, joinBuilders: joinBuilders));
-
-  $$FriendConfigsTableOrderingComposer get friendId {
-    final $$FriendConfigsTableOrderingComposer composer =
-        $state.composerBuilder(
-            composer: this,
-            getCurrentColumn: (t) => t.friendId,
-            referencedTable: $state.db.friendConfigs,
-            getReferencedColumn: (t) => t.friendId,
-            builder: (joinBuilder, parentComposers) =>
-                $$FriendConfigsTableOrderingComposer(ComposerState($state.db,
-                    $state.db.friendConfigs, joinBuilder, parentComposers)));
-    return composer;
-  }
-}
-
+typedef $$RadioStatesTableProcessedTableManager = ProcessedTableManager<
+    _$VeilLocalDatabase,
+    $RadioStatesTable,
+    RadioState,
+    $$RadioStatesTableFilterComposer,
+    $$RadioStatesTableOrderingComposer,
+    $$RadioStatesTableAnnotationComposer,
+    $$RadioStatesTableCreateCompanionBuilder,
+    $$RadioStatesTableUpdateCompanionBuilder,
+    (RadioState, $$RadioStatesTableReferences),
+    RadioState,
+    PrefetchHooks Function({bool friendId})>;
 typedef $$SpectrumObservationsTableCreateCompanionBuilder
     = SpectrumObservationsCompanion Function({
   Value<int> id,
@@ -2650,23 +3423,139 @@ typedef $$SpectrumObservationsTableUpdateCompanionBuilder
   Value<DateTime> observedAt,
 });
 
+class $$SpectrumObservationsTableFilterComposer
+    extends Composer<_$VeilLocalDatabase, $SpectrumObservationsTable> {
+  $$SpectrumObservationsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get id => $composableBuilder(
+      column: $table.id, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<double> get frequency => $composableBuilder(
+      column: $table.frequency, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<double> get noiseLevelDbm => $composableBuilder(
+      column: $table.noiseLevelDbm, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get hourOfDay => $composableBuilder(
+      column: $table.hourOfDay, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get dayOfWeek => $composableBuilder(
+      column: $table.dayOfWeek, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<double> get qualityScore => $composableBuilder(
+      column: $table.qualityScore, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<bool> get wasSelected => $composableBuilder(
+      column: $table.wasSelected, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<DateTime> get observedAt => $composableBuilder(
+      column: $table.observedAt, builder: (column) => ColumnFilters(column));
+}
+
+class $$SpectrumObservationsTableOrderingComposer
+    extends Composer<_$VeilLocalDatabase, $SpectrumObservationsTable> {
+  $$SpectrumObservationsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get id => $composableBuilder(
+      column: $table.id, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<double> get frequency => $composableBuilder(
+      column: $table.frequency, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<double> get noiseLevelDbm => $composableBuilder(
+      column: $table.noiseLevelDbm,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get hourOfDay => $composableBuilder(
+      column: $table.hourOfDay, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get dayOfWeek => $composableBuilder(
+      column: $table.dayOfWeek, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<double> get qualityScore => $composableBuilder(
+      column: $table.qualityScore,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<bool> get wasSelected => $composableBuilder(
+      column: $table.wasSelected, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<DateTime> get observedAt => $composableBuilder(
+      column: $table.observedAt, builder: (column) => ColumnOrderings(column));
+}
+
+class $$SpectrumObservationsTableAnnotationComposer
+    extends Composer<_$VeilLocalDatabase, $SpectrumObservationsTable> {
+  $$SpectrumObservationsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<double> get frequency =>
+      $composableBuilder(column: $table.frequency, builder: (column) => column);
+
+  GeneratedColumn<double> get noiseLevelDbm => $composableBuilder(
+      column: $table.noiseLevelDbm, builder: (column) => column);
+
+  GeneratedColumn<int> get hourOfDay =>
+      $composableBuilder(column: $table.hourOfDay, builder: (column) => column);
+
+  GeneratedColumn<int> get dayOfWeek =>
+      $composableBuilder(column: $table.dayOfWeek, builder: (column) => column);
+
+  GeneratedColumn<double> get qualityScore => $composableBuilder(
+      column: $table.qualityScore, builder: (column) => column);
+
+  GeneratedColumn<bool> get wasSelected => $composableBuilder(
+      column: $table.wasSelected, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get observedAt => $composableBuilder(
+      column: $table.observedAt, builder: (column) => column);
+}
+
 class $$SpectrumObservationsTableTableManager extends RootTableManager<
     _$VeilLocalDatabase,
     $SpectrumObservationsTable,
     SpectrumObservation,
     $$SpectrumObservationsTableFilterComposer,
     $$SpectrumObservationsTableOrderingComposer,
+    $$SpectrumObservationsTableAnnotationComposer,
     $$SpectrumObservationsTableCreateCompanionBuilder,
-    $$SpectrumObservationsTableUpdateCompanionBuilder> {
+    $$SpectrumObservationsTableUpdateCompanionBuilder,
+    (
+      SpectrumObservation,
+      BaseReferences<_$VeilLocalDatabase, $SpectrumObservationsTable,
+          SpectrumObservation>
+    ),
+    SpectrumObservation,
+    PrefetchHooks Function()> {
   $$SpectrumObservationsTableTableManager(
       _$VeilLocalDatabase db, $SpectrumObservationsTable table)
       : super(TableManagerState(
           db: db,
           table: table,
-          filteringComposer: $$SpectrumObservationsTableFilterComposer(
-              ComposerState(db, table)),
-          orderingComposer: $$SpectrumObservationsTableOrderingComposer(
-              ComposerState(db, table)),
+          createFilteringComposer: () =>
+              $$SpectrumObservationsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$SpectrumObservationsTableOrderingComposer(
+                  $db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$SpectrumObservationsTableAnnotationComposer(
+                  $db: db, $table: table),
           updateCompanionCallback: ({
             Value<int> id = const Value.absent(),
             Value<double> frequency = const Value.absent(),
@@ -2707,96 +3596,231 @@ class $$SpectrumObservationsTableTableManager extends RootTableManager<
             wasSelected: wasSelected,
             observedAt: observedAt,
           ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
         ));
 }
 
-class $$SpectrumObservationsTableFilterComposer
-    extends FilterComposer<_$VeilLocalDatabase, $SpectrumObservationsTable> {
-  $$SpectrumObservationsTableFilterComposer(super.$state);
-  ColumnFilters<int> get id => $state.composableBuilder(
-      column: $state.table.id,
-      builder: (column, joinBuilders) =>
-          ColumnFilters(column, joinBuilders: joinBuilders));
+typedef $$SpectrumObservationsTableProcessedTableManager
+    = ProcessedTableManager<
+        _$VeilLocalDatabase,
+        $SpectrumObservationsTable,
+        SpectrumObservation,
+        $$SpectrumObservationsTableFilterComposer,
+        $$SpectrumObservationsTableOrderingComposer,
+        $$SpectrumObservationsTableAnnotationComposer,
+        $$SpectrumObservationsTableCreateCompanionBuilder,
+        $$SpectrumObservationsTableUpdateCompanionBuilder,
+        (
+          SpectrumObservation,
+          BaseReferences<_$VeilLocalDatabase, $SpectrumObservationsTable,
+              SpectrumObservation>
+        ),
+        SpectrumObservation,
+        PrefetchHooks Function()>;
+typedef $$MeshOutboxTableCreateCompanionBuilder = MeshOutboxCompanion Function({
+  required String packetId,
+  required String toId,
+  required String relayId,
+  required String payload,
+  Value<int> attempts,
+  Value<DateTime> createdAt,
+  required DateTime expiresAt,
+  Value<int> rowid,
+});
+typedef $$MeshOutboxTableUpdateCompanionBuilder = MeshOutboxCompanion Function({
+  Value<String> packetId,
+  Value<String> toId,
+  Value<String> relayId,
+  Value<String> payload,
+  Value<int> attempts,
+  Value<DateTime> createdAt,
+  Value<DateTime> expiresAt,
+  Value<int> rowid,
+});
 
-  ColumnFilters<double> get frequency => $state.composableBuilder(
-      column: $state.table.frequency,
-      builder: (column, joinBuilders) =>
-          ColumnFilters(column, joinBuilders: joinBuilders));
+class $$MeshOutboxTableFilterComposer
+    extends Composer<_$VeilLocalDatabase, $MeshOutboxTable> {
+  $$MeshOutboxTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get packetId => $composableBuilder(
+      column: $table.packetId, builder: (column) => ColumnFilters(column));
 
-  ColumnFilters<double> get noiseLevelDbm => $state.composableBuilder(
-      column: $state.table.noiseLevelDbm,
-      builder: (column, joinBuilders) =>
-          ColumnFilters(column, joinBuilders: joinBuilders));
+  ColumnFilters<String> get toId => $composableBuilder(
+      column: $table.toId, builder: (column) => ColumnFilters(column));
 
-  ColumnFilters<int> get hourOfDay => $state.composableBuilder(
-      column: $state.table.hourOfDay,
-      builder: (column, joinBuilders) =>
-          ColumnFilters(column, joinBuilders: joinBuilders));
+  ColumnFilters<String> get relayId => $composableBuilder(
+      column: $table.relayId, builder: (column) => ColumnFilters(column));
 
-  ColumnFilters<int> get dayOfWeek => $state.composableBuilder(
-      column: $state.table.dayOfWeek,
-      builder: (column, joinBuilders) =>
-          ColumnFilters(column, joinBuilders: joinBuilders));
+  ColumnFilters<String> get payload => $composableBuilder(
+      column: $table.payload, builder: (column) => ColumnFilters(column));
 
-  ColumnFilters<double> get qualityScore => $state.composableBuilder(
-      column: $state.table.qualityScore,
-      builder: (column, joinBuilders) =>
-          ColumnFilters(column, joinBuilders: joinBuilders));
+  ColumnFilters<int> get attempts => $composableBuilder(
+      column: $table.attempts, builder: (column) => ColumnFilters(column));
 
-  ColumnFilters<bool> get wasSelected => $state.composableBuilder(
-      column: $state.table.wasSelected,
-      builder: (column, joinBuilders) =>
-          ColumnFilters(column, joinBuilders: joinBuilders));
+  ColumnFilters<DateTime> get createdAt => $composableBuilder(
+      column: $table.createdAt, builder: (column) => ColumnFilters(column));
 
-  ColumnFilters<DateTime> get observedAt => $state.composableBuilder(
-      column: $state.table.observedAt,
-      builder: (column, joinBuilders) =>
-          ColumnFilters(column, joinBuilders: joinBuilders));
+  ColumnFilters<DateTime> get expiresAt => $composableBuilder(
+      column: $table.expiresAt, builder: (column) => ColumnFilters(column));
 }
 
-class $$SpectrumObservationsTableOrderingComposer
-    extends OrderingComposer<_$VeilLocalDatabase, $SpectrumObservationsTable> {
-  $$SpectrumObservationsTableOrderingComposer(super.$state);
-  ColumnOrderings<int> get id => $state.composableBuilder(
-      column: $state.table.id,
-      builder: (column, joinBuilders) =>
-          ColumnOrderings(column, joinBuilders: joinBuilders));
+class $$MeshOutboxTableOrderingComposer
+    extends Composer<_$VeilLocalDatabase, $MeshOutboxTable> {
+  $$MeshOutboxTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get packetId => $composableBuilder(
+      column: $table.packetId, builder: (column) => ColumnOrderings(column));
 
-  ColumnOrderings<double> get frequency => $state.composableBuilder(
-      column: $state.table.frequency,
-      builder: (column, joinBuilders) =>
-          ColumnOrderings(column, joinBuilders: joinBuilders));
+  ColumnOrderings<String> get toId => $composableBuilder(
+      column: $table.toId, builder: (column) => ColumnOrderings(column));
 
-  ColumnOrderings<double> get noiseLevelDbm => $state.composableBuilder(
-      column: $state.table.noiseLevelDbm,
-      builder: (column, joinBuilders) =>
-          ColumnOrderings(column, joinBuilders: joinBuilders));
+  ColumnOrderings<String> get relayId => $composableBuilder(
+      column: $table.relayId, builder: (column) => ColumnOrderings(column));
 
-  ColumnOrderings<int> get hourOfDay => $state.composableBuilder(
-      column: $state.table.hourOfDay,
-      builder: (column, joinBuilders) =>
-          ColumnOrderings(column, joinBuilders: joinBuilders));
+  ColumnOrderings<String> get payload => $composableBuilder(
+      column: $table.payload, builder: (column) => ColumnOrderings(column));
 
-  ColumnOrderings<int> get dayOfWeek => $state.composableBuilder(
-      column: $state.table.dayOfWeek,
-      builder: (column, joinBuilders) =>
-          ColumnOrderings(column, joinBuilders: joinBuilders));
+  ColumnOrderings<int> get attempts => $composableBuilder(
+      column: $table.attempts, builder: (column) => ColumnOrderings(column));
 
-  ColumnOrderings<double> get qualityScore => $state.composableBuilder(
-      column: $state.table.qualityScore,
-      builder: (column, joinBuilders) =>
-          ColumnOrderings(column, joinBuilders: joinBuilders));
+  ColumnOrderings<DateTime> get createdAt => $composableBuilder(
+      column: $table.createdAt, builder: (column) => ColumnOrderings(column));
 
-  ColumnOrderings<bool> get wasSelected => $state.composableBuilder(
-      column: $state.table.wasSelected,
-      builder: (column, joinBuilders) =>
-          ColumnOrderings(column, joinBuilders: joinBuilders));
-
-  ColumnOrderings<DateTime> get observedAt => $state.composableBuilder(
-      column: $state.table.observedAt,
-      builder: (column, joinBuilders) =>
-          ColumnOrderings(column, joinBuilders: joinBuilders));
+  ColumnOrderings<DateTime> get expiresAt => $composableBuilder(
+      column: $table.expiresAt, builder: (column) => ColumnOrderings(column));
 }
+
+class $$MeshOutboxTableAnnotationComposer
+    extends Composer<_$VeilLocalDatabase, $MeshOutboxTable> {
+  $$MeshOutboxTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get packetId =>
+      $composableBuilder(column: $table.packetId, builder: (column) => column);
+
+  GeneratedColumn<String> get toId =>
+      $composableBuilder(column: $table.toId, builder: (column) => column);
+
+  GeneratedColumn<String> get relayId =>
+      $composableBuilder(column: $table.relayId, builder: (column) => column);
+
+  GeneratedColumn<String> get payload =>
+      $composableBuilder(column: $table.payload, builder: (column) => column);
+
+  GeneratedColumn<int> get attempts =>
+      $composableBuilder(column: $table.attempts, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get expiresAt =>
+      $composableBuilder(column: $table.expiresAt, builder: (column) => column);
+}
+
+class $$MeshOutboxTableTableManager extends RootTableManager<
+    _$VeilLocalDatabase,
+    $MeshOutboxTable,
+    MeshOutboxData,
+    $$MeshOutboxTableFilterComposer,
+    $$MeshOutboxTableOrderingComposer,
+    $$MeshOutboxTableAnnotationComposer,
+    $$MeshOutboxTableCreateCompanionBuilder,
+    $$MeshOutboxTableUpdateCompanionBuilder,
+    (
+      MeshOutboxData,
+      BaseReferences<_$VeilLocalDatabase, $MeshOutboxTable, MeshOutboxData>
+    ),
+    MeshOutboxData,
+    PrefetchHooks Function()> {
+  $$MeshOutboxTableTableManager(_$VeilLocalDatabase db, $MeshOutboxTable table)
+      : super(TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$MeshOutboxTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$MeshOutboxTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$MeshOutboxTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback: ({
+            Value<String> packetId = const Value.absent(),
+            Value<String> toId = const Value.absent(),
+            Value<String> relayId = const Value.absent(),
+            Value<String> payload = const Value.absent(),
+            Value<int> attempts = const Value.absent(),
+            Value<DateTime> createdAt = const Value.absent(),
+            Value<DateTime> expiresAt = const Value.absent(),
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              MeshOutboxCompanion(
+            packetId: packetId,
+            toId: toId,
+            relayId: relayId,
+            payload: payload,
+            attempts: attempts,
+            createdAt: createdAt,
+            expiresAt: expiresAt,
+            rowid: rowid,
+          ),
+          createCompanionCallback: ({
+            required String packetId,
+            required String toId,
+            required String relayId,
+            required String payload,
+            Value<int> attempts = const Value.absent(),
+            Value<DateTime> createdAt = const Value.absent(),
+            required DateTime expiresAt,
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              MeshOutboxCompanion.insert(
+            packetId: packetId,
+            toId: toId,
+            relayId: relayId,
+            payload: payload,
+            attempts: attempts,
+            createdAt: createdAt,
+            expiresAt: expiresAt,
+            rowid: rowid,
+          ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ));
+}
+
+typedef $$MeshOutboxTableProcessedTableManager = ProcessedTableManager<
+    _$VeilLocalDatabase,
+    $MeshOutboxTable,
+    MeshOutboxData,
+    $$MeshOutboxTableFilterComposer,
+    $$MeshOutboxTableOrderingComposer,
+    $$MeshOutboxTableAnnotationComposer,
+    $$MeshOutboxTableCreateCompanionBuilder,
+    $$MeshOutboxTableUpdateCompanionBuilder,
+    (
+      MeshOutboxData,
+      BaseReferences<_$VeilLocalDatabase, $MeshOutboxTable, MeshOutboxData>
+    ),
+    MeshOutboxData,
+    PrefetchHooks Function()>;
 
 class $VeilLocalDatabaseManager {
   final _$VeilLocalDatabase _db;
@@ -2809,4 +3833,6 @@ class $VeilLocalDatabaseManager {
       $$RadioStatesTableTableManager(_db, _db.radioStates);
   $$SpectrumObservationsTableTableManager get spectrumObservations =>
       $$SpectrumObservationsTableTableManager(_db, _db.spectrumObservations);
+  $$MeshOutboxTableTableManager get meshOutbox =>
+      $$MeshOutboxTableTableManager(_db, _db.meshOutbox);
 }

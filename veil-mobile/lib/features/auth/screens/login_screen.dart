@@ -20,83 +20,80 @@ class LoginScreen extends StatefulWidget {
 }
 
 class _LoginScreenState extends State<LoginScreen> {
-  final _formKey     = GlobalKey<FormState>();
-  final _userCtrl    = TextEditingController();
-  final _passCtrl    = TextEditingController();
-  bool _obscurePass  = true;
+  final _formKey      = GlobalKey<FormState>();
+  final _userCtrl     = TextEditingController();
+  final _passCtrl     = TextEditingController();
+  final _userFocusNode = FocusNode();
+  bool _obscurePass   = true;
 
   @override
   void dispose() {
     _userCtrl.dispose();
     _passCtrl.dispose();
+    _userFocusNode.dispose();
     super.dispose();
   }
 
+  String _friendlyAuthError(String raw) {
+    final lower = raw.toLowerCase();
+    if (lower.contains('invalid login credentials') ||
+        lower.contains('invalid credentials') ||
+        lower.contains('wrong password')) {
+      return 'Wrong username or password. Please try again.';
+    }
+    if (lower.contains('email not confirmed') ||
+        lower.contains('not confirmed')) {
+      return 'Your email isn\'t verified yet. Check your inbox for a confirmation link.';
+    }
+    if (lower.contains('user not found') ||
+        lower.contains('no user found') ||
+        lower.contains('account not found')) {
+      return 'No account found with that username or email.';
+    }
+    if (lower.contains('rate limit') ||
+        lower.contains('too many requests') ||
+        lower.contains('too many attempts')) {
+      return 'Too many attempts. Please wait a moment before trying again.';
+    }
+    if (lower.contains('network') ||
+        lower.contains('socket') ||
+        lower.contains('connection refused') ||
+        lower.contains('failed host lookup')) {
+      return 'Connection failed. Check your internet and try again.';
+    }
+    if (lower.contains('weak password') ||
+        lower.contains('password should be at least')) {
+      return 'Password is too weak. Use at least 8 characters.';
+    }
+    if (lower.contains('email') && lower.contains('already')) {
+      return 'An account with this email already exists. Try signing in instead.';
+    }
+    if (lower.contains('google') || lower.contains('oauth') || lower.contains('provider')) {
+      return 'Google sign-in failed. Please try again or use email and password.';
+    }
+    return raw
+        .replaceFirst('Exception: ', '')
+        .replaceFirst('AuthException: ', '')
+        .replaceFirst('PostgrestException: ', '');
+  }
+
   void _showForgotPassword(BuildContext context) {
-    final emailCtrl = TextEditingController();
-    final formKey = GlobalKey<FormState>();
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: VeilColors.surface,
-        title: Text('Reset password', style: VeilTypography.titleLarge),
-        content: Form(
-          key: formKey,
-          child: TextFormField(
-            controller: emailCtrl,
-            style: VeilTypography.bodyLarge,
-            keyboardType: TextInputType.emailAddress,
-            autocorrect: false,
-            decoration: const InputDecoration(
-              hintText: 'Your email address',
-              prefixIcon: Icon(Icons.email_outlined),
-            ),
-            validator: (v) {
-              final val = v?.trim() ?? '';
-              if (val.isEmpty) return 'Enter your email';
-              if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(val)) {
-                return 'Enter a valid email';
-              }
-              return null;
-            },
-          ),
+    final identifier = _userCtrl.text.trim();
+    if (identifier.isEmpty) {
+      // Focus the field and let the user know to fill it in first.
+      _userCtrl.clear();
+      FocusScope.of(context).requestFocus(_userFocusNode);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Enter your email or username above first.'),
+          behavior: SnackBarBehavior.floating,
+          duration: Duration(seconds: 3),
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel'),
-          ),
-          BlocBuilder<AuthBloc, AuthState>(
-            builder: (context, state) {
-              final loading = state is AuthLoading;
-              return TextButton(
-                onPressed: loading
-                    ? null
-                    : () {
-                        if (formKey.currentState!.validate()) {
-                          context.read<AuthBloc>().add(
-                            AuthForgotPasswordRequested(
-                              email: emailCtrl.text.trim(),
-                            ),
-                          );
-                        }
-                      },
-                child: loading
-                    ? const SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: VeilColors.purple,
-                        ),
-                      )
-                    : Text('Send link',
-                        style: TextStyle(color: VeilColors.purple)),
-              );
-            },
-          ),
-        ],
-      ),
+      );
+      return;
+    }
+    context.read<AuthBloc>().add(
+      AuthForgotPasswordRequested(email: identifier),
     );
   }
 
@@ -117,20 +114,22 @@ class _LoginScreenState extends State<LoginScreen> {
           if (state is AuthError) {
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
-                content: Text(state.message),
+                content: Row(children: [
+                  const Icon(Icons.error_outline_rounded,
+                      color: Colors.white, size: 18),
+                  const SizedBox(width: 10),
+                  Expanded(child: Text(_friendlyAuthError(state.message))),
+                ]),
                 backgroundColor: VeilColors.danger,
+                behavior: SnackBarBehavior.floating,
                 duration: AppConstants.snackBarDuration,
               ),
             );
           }
-          if (state is AuthPasswordResetSent) {
-            Navigator.of(context).pop(); // close dialog if open
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text('Reset link sent to ${state.email}'),
-                backgroundColor: VeilColors.signalGreenDim,
-                duration: AppConstants.snackBarDuration,
-              ),
+          // AuthOtpPending is handled by the router — just close the dialog.
+          if (state is AuthOtpPending) {
+            Navigator.of(context, rootNavigator: true).popUntil(
+              (route) => route.isFirst,
             );
           }
         },
@@ -174,6 +173,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         // Username
                         TextFormField(
                           controller: _userCtrl,
+                          focusNode: _userFocusNode,
                           style: VeilTypography.bodyLarge,
                           decoration: const InputDecoration(
                             hintText: 'Username or email',
@@ -297,11 +297,17 @@ class _LoginScreenState extends State<LoginScreen> {
                               ),
                               child: Row(
                                 mainAxisAlignment: MainAxisAlignment.center,
+                                mainAxisSize: MainAxisSize.min,
                                 children: [
                                   const GoogleLogo(),
                                   const SizedBox(width: 10),
-                                  Text('Continue with Google',
-                                      style: VeilTypography.labelLarge),
+                                  Flexible(
+                                    child: Text(
+                                      'Continue with Google',
+                                      style: VeilTypography.labelLarge,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
                                 ],
                               ),
                             );

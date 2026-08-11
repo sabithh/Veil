@@ -42,11 +42,17 @@ class PushService {
     required String toUserId,
     required String title,
     required String body,
+    String? friendId,
   }) async {
     try {
       await _supabase.functions.invoke(
         'send-push',
-        body: {'to_user_id': toUserId, 'title': title, 'body': body},
+        body: {
+          'to_user_id': toUserId,
+          'title': title,
+          'body': body,
+          if (friendId != null) 'friend_id': friendId,
+        },
       );
     } catch (e) {
       developer.log('Push notify failed', name: 'PushService', error: e);

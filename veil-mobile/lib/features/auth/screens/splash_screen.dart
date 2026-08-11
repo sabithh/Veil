@@ -1,6 +1,6 @@
-// Veil Splash Screen
-// Fade-in wordmark with animated signal wave
+// Veil Splash Screen — Simple & Premium
 
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import '../../../theme/colors.dart';
@@ -17,154 +17,161 @@ class SplashScreen extends StatefulWidget {
 
 class _SplashScreenState extends State<SplashScreen>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _waveController;
+  late final AnimationController _glowController;
 
   @override
   void initState() {
     super.initState();
-    _waveController = AnimationController(
+    _glowController = AnimationController(
       vsync: this,
-      duration: const Duration(seconds: 2),
-    )..repeat();
+      duration: const Duration(milliseconds: 2500),
+    )..repeat(reverse: true);
 
-    Future.delayed(AppConstants.splashDuration, () {
+    Future.delayed(AppConstants.splashDuration + const Duration(milliseconds: 800), () {
       if (mounted) widget.onComplete();
     });
   }
 
   @override
   void dispose() {
-    _waveController.dispose();
+    _glowController.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: VeilColors.background,
+      backgroundColor: const Color(0xFF08080C),
       body: Center(
         child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
+          mainAxisSize: MainAxisSize.min,
           children: [
-            const Spacer(flex: 2),
 
-            // ─── Wordmark ──────────────────────────────────────────────────────
-            Text(
-              'veil',
-              style: VeilTypography.wordmark.copyWith(
-                fontSize: 52,
-                letterSpacing: -2,
+            // ── Logo with breathing glow ─────────────────────────────────────
+            AnimatedBuilder(
+              animation: _glowController,
+              builder: (context, child) {
+                final glow = 0.4 + _glowController.value * 0.4;
+                return Container(
+                  width: 88,
+                  height: 88,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    boxShadow: [
+                      BoxShadow(
+                        color: VeilColors.purple.withValues(alpha: glow),
+                        blurRadius: 40,
+                        spreadRadius: 6,
+                      ),
+                    ],
+                  ),
+                  child: child,
+                );
+              },
+              child: ClipOval(
+                child: Image.asset(
+                  'assets/branding/new_app_icon.jpg',
+                  width: 88,
+                  height: 88,
+                  fit: BoxFit.cover,
+                ),
               ),
             )
             .animate()
-            .fadeIn(duration: 600.ms, curve: Curves.easeOut)
-            .slideY(begin: 0.1, end: 0, duration: 600.ms),
+            .fadeIn(duration: 700.ms)
+            .scale(
+              begin: const Offset(0.85, 0.85),
+              end: const Offset(1.0, 1.0),
+              duration: 700.ms,
+              curve: Curves.easeOut,
+            ),
+
+            const SizedBox(height: 28),
+
+            // ── App Name ────────────────────────────────────────────────────
+            Text(
+              'VEIL',
+              style: VeilTypography.displayLarge.copyWith(
+                fontSize: 42,
+                fontWeight: FontWeight.w800,
+                letterSpacing: 16,
+                color: VeilColors.textPrimary,
+              ),
+            )
+            .animate(delay: 300.ms)
+            .fadeIn(duration: 600.ms)
+            .slideY(begin: 0.15, end: 0, curve: Curves.easeOut),
 
             const SizedBox(height: 8),
 
-            Text('No internet. No trace. Just connection.', style: VeilTypography.tagline)
-            .animate(delay: 400.ms)
+            // ── Tagline ─────────────────────────────────────────────────────
+            Text(
+              'Uncompromised Privacy',
+              style: VeilTypography.labelSmall.copyWith(
+                color: VeilColors.textMuted,
+                letterSpacing: 3.5,
+                fontSize: 11,
+              ),
+            )
+            .animate(delay: 550.ms)
             .fadeIn(duration: 600.ms),
+
+            const SizedBox(height: 20),
+
+            // ── Thin accent line ────────────────────────────────────────────
+            Container(
+              width: 36,
+              height: 1,
+              decoration: const BoxDecoration(
+                gradient: LinearGradient(
+                  colors: [
+                    Colors.transparent,
+                    VeilColors.purple,
+                    Colors.transparent,
+                  ],
+                ),
+              ),
+            )
+            .animate(delay: 700.ms)
+            .fadeIn(duration: 400.ms)
+            .scaleX(begin: 0, end: 1, curve: Curves.easeOut),
 
             const SizedBox(height: 48),
 
-            // ─── Signal Wave Animation ────────────────────────────────────────
-            _SignalWaveWidget(controller: _waveController)
-            .animate(delay: 600.ms)
-            .fadeIn(duration: 400.ms),
-
-            const Spacer(flex: 3),
-
-            // ─── Version ──────────────────────────────────────────────────────
-            Text('v1.0.0', style: VeilTypography.labelSmall)
-            .animate(delay: 800.ms)
-            .fadeIn(),
-
-            const SizedBox(height: 8),
-
-            Text(
-              'Developed by Barghah',
-              style: VeilTypography.labelSmall.copyWith(
-                color: VeilColors.purple.withValues(alpha: 0.6),
-                letterSpacing: 0.4,
-              ),
+            // ── Loading Dots ─────────────────────────────────────────────────
+            AnimatedBuilder(
+              animation: _glowController,
+              builder: (context, _) {
+                return Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: List.generate(3, (i) {
+                    final t = (_glowController.value + i * 0.33) % 1.0;
+                    final opacity = (math.sin(t * math.pi)).clamp(0.15, 1.0);
+                    return Container(
+                      width: 5,
+                      height: 5,
+                      margin: const EdgeInsets.symmetric(horizontal: 4),
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: VeilColors.purple.withValues(alpha: opacity),
+                        boxShadow: [
+                          BoxShadow(
+                            color: VeilColors.purple.withValues(alpha: opacity * 0.5),
+                            blurRadius: 8,
+                          ),
+                        ],
+                      ),
+                    );
+                  }),
+                );
+              },
             )
-            .animate(delay: 1000.ms)
-            .fadeIn(),
+            .animate(delay: 900.ms)
+            .fadeIn(duration: 500.ms),
 
-            const SizedBox(height: 32),
           ],
         ),
       ),
     );
   }
-}
-
-// ─── Signal Wave Widget ───────────────────────────────────────────────────────
-
-class _SignalWaveWidget extends StatelessWidget {
-  final AnimationController controller;
-  const _SignalWaveWidget({required this.controller});
-
-  @override
-  Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: controller,
-      builder: (context, _) {
-        return SizedBox(
-          width: 120,
-          height: 40,
-          child: CustomPaint(
-            painter: _WavePainter(
-              progress: controller.value,
-              color: VeilColors.purple,
-            ),
-          ),
-        );
-      },
-    );
-  }
-}
-
-class _WavePainter extends CustomPainter {
-  final double progress;
-  final Color color;
-  _WavePainter({required this.progress, required this.color});
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    const barCount = 7;
-    final barWidth = size.width / (barCount * 2);
-    final gap = barWidth;
-    final paint = Paint()
-      ..color = color
-      ..strokeCap = StrokeCap.round
-      ..strokeWidth = barWidth;
-
-    for (int i = 0; i < barCount; i++) {
-      final phase = (progress + i / barCount) % 1.0;
-      // Sine wave height
-      final heightFactor = 0.2 + 0.8 * _sineEase(phase);
-      final barHeight = size.height * heightFactor;
-      final x = gap + i * (barWidth + gap) + barWidth / 2;
-      final y1 = (size.height - barHeight) / 2;
-      final y2 = y1 + barHeight;
-
-      // Glow effect
-      paint.color = color.withValues(alpha: 0.2);
-      paint.strokeWidth = barWidth + 4;
-      canvas.drawLine(Offset(x, y1), Offset(x, y2), paint);
-
-      paint.color = color;
-      paint.strokeWidth = barWidth;
-      canvas.drawLine(Offset(x, y1), Offset(x, y2), paint);
-    }
-  }
-
-  double _sineEase(double t) {
-    return (1 - (t * 2 - 1) * (t * 2 - 1));
-  }
-
-  @override
-  bool shouldRepaint(_WavePainter old) => old.progress != progress;
 }

@@ -269,11 +269,17 @@ class _RegisterForm extends StatelessWidget {
                     ),
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.center,
+                      mainAxisSize: MainAxisSize.min,
                       children: [
                         const GoogleLogo(),
                         const SizedBox(width: 10),
-                        Text('Continue with Google',
-                            style: VeilTypography.labelLarge),
+                        Flexible(
+                          child: Text(
+                            'Continue with Google',
+                            style: VeilTypography.labelLarge,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
                       ],
                     ),
                   ),

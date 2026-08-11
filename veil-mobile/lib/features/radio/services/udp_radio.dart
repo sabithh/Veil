@@ -32,7 +32,7 @@ class UdpVeilRadio implements VeilRadioInterface {
     '192.168.43.255', // Android tether default
     '192.168.49.255', // WiFi Direct default
     '10.0.0.255',
-    '10.0.2.255',     // Android emulator subnet
+    '10.0.2.255', // Android emulator subnet
     '172.16.0.255',
   ];
 
@@ -42,7 +42,7 @@ class UdpVeilRadio implements VeilRadioInterface {
 
   RawDatagramSocket? _socket;
   StreamSubscription<RawSocketEvent>? _socketSub;
-  final _packets = StreamController<RadioPacket>.broadcast();
+  StreamController<RadioPacket> _packets = StreamController<RadioPacket>.broadcast();
 
   UdpVeilRadio({required List<double> candidateFrequencies})
       : _activeFrequency = candidateFrequencies.isNotEmpty
@@ -51,6 +51,9 @@ class UdpVeilRadio implements VeilRadioInterface {
 
   @override
   Future<void> initialize() async {
+    if (_packets.isClosed) {
+      _packets = StreamController<RadioPacket>.broadcast();
+    }
     try {
       _socket = await RawDatagramSocket.bind(
         InternetAddress.anyIPv4,
@@ -59,9 +62,21 @@ class UdpVeilRadio implements VeilRadioInterface {
         reusePort: false,
       );
       _socket!.broadcastEnabled = true;
-      _socketSub = _socket!.listen(_onSocketEvent, onError: (_) {});
+      _socketSub = _socket!.listen(
+        _onSocketEvent,
+        onError: (e, st) {
+          _isConnected = false;
+          developer.log(
+            'UDP socket stream error',
+            name: 'UdpVeilRadio',
+            error: e,
+            stackTrace: st,
+          );
+        },
+      );
     } catch (e) {
       // Port in use, permission denied, or platform issue — UDP unavailable.
+      _isConnected = false;
       // The composite radio will rely on the other transport.
       developer.log('UDP radio bind failed', name: 'UdpVeilRadio', error: e);
       _socket = null;
@@ -97,14 +112,29 @@ class UdpVeilRadio implements VeilRadioInterface {
     final s = _socket;
     if (s == null) return;
     try {
-      final bytes = Uint8List.fromList(utf8.encode(jsonEncode(packet.toJson())));
+      final bytes =
+          Uint8List.fromList(utf8.encode(jsonEncode(packet.toJson())));
       // Fan out to limited broadcast and common subnet broadcasts. Each send
       // is independent — if one address is unreachable the others still go.
       for (final addr in _broadcastAddrs) {
-        try { s.send(bytes, InternetAddress(addr), _port); } catch (_) {}
+        try {
+          s.send(bytes, InternetAddress(addr), _port);
+        } catch (e, st) {
+          developer.log(
+            'UDP broadcast send failed to $addr',
+            name: 'UdpVeilRadio',
+            error: e,
+            stackTrace: st,
+          );
+        }
       }
-    } catch (_) {
-      // Best-effort radio semantics; do not surface errors.
+    } catch (e, st) {
+      developer.log(
+        'UDP radio transmit failed',
+        name: 'UdpVeilRadio',
+        error: e,
+        stackTrace: st,
+      );
     }
   }
 
@@ -115,8 +145,9 @@ class UdpVeilRadio implements VeilRadioInterface {
   Future<double> measureSignalQuality(double frequencyMHz) async => 0.85;
 
   @override
-  Future<Map<double, double>> scanAvailableFrequencies(List<double> candidates) async =>
-      { for (final f in candidates) f: 0.85 };
+  Future<Map<double, double>> scanAvailableFrequencies(
+          List<double> candidates) async =>
+      {for (final f in candidates) f: 0.85};
 
   @override
   Future<void> switchFrequency(double frequencyMHz) async {
@@ -131,6 +162,9 @@ class UdpVeilRadio implements VeilRadioInterface {
 
   @override
   bool get isConnected => _isConnected;
+
+  @override
+  bool get hasLoraBacking => false;
 
   @override
   Future<void> dispose() async {

@@ -36,6 +36,10 @@ migrate_working_dir/
 # Local runtime secrets
 .env
 
+# Firebase config — must not be committed; inject via CI secrets
+android/app/google-services.json
+ios/Runner/GoogleService-Info.plist
+
 # Symbolication related
 app.*.symbols
 

@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
-import '../../../core/crypto/key_manager.dart';
 import '../../../core/constants/app_constants.dart';
 import '../../../core/storage/secure_storage.dart';
 import '../../../core/di/service_locator.dart';
@@ -15,12 +15,12 @@ class QrShowScreen extends StatefulWidget {
 }
 
 class _QrShowScreenState extends State<QrShowScreen> {
-  final _keyManager = serviceLocator<KeyManager>();
   final _secureStorage = serviceLocator<VeilSecureStorage>();
   final _supabase = serviceLocator<SupabaseClient>();
   
   QrPayload? _payload;
   bool _isLoading = true;
+  RealtimeChannel? _channel;
 
   @override
   void initState() {
@@ -40,8 +40,8 @@ class _QrShowScreenState extends State<QrShowScreen> {
         throw Exception('Key material missing — try signing out and back in');
       }
 
-      // Generate ephemeral key for ECDH derivation
-      final ephemeralKp = await _keyManager.generateX25519KeyPair();
+      final x25519PublicKey = await _secureStorage.read(AppConstants.x25519PublicKeyKey);
+      if (x25519PublicKey == null) throw Exception('Static X25519 public key missing');
 
       if (!mounted) return;
       setState(() {
@@ -49,11 +49,34 @@ class _QrShowScreenState extends State<QrShowScreen> {
           userId: user.id,
           username: username,
           signingPublicKey: signingPublicKey,
-          ephemeralPublicKey: ephemeralKp.publicKeyBase64,
+          ephemeralPublicKey: x25519PublicKey,
           timestamp: DateTime.now().millisecondsSinceEpoch,
         );
         _isLoading = false;
       });
+
+      // Listen for the online pairing response from User B
+      _channel = _supabase.channel('qr_pairing_${user.id}');
+      _channel!.onBroadcast(
+        event: 'pairing_response',
+        callback: (payload) {
+          if (!mounted) return;
+          final qrDataBase64 = payload['qrData'] as String?;
+          if (qrDataBase64 != null) {
+            // Unsubscribe immediately so we don't process it twice
+            _supabase.removeChannel(_channel!);
+            _channel = null;
+            
+            final friendPayload = QrPayload.fromBase64(qrDataBase64);
+            // Simulate that User A just scanned User B's QR code, so they both go to SAS verify!
+            // Wait, we need to pass it back to router.
+            // But QrShowScreen doesn't have an onQrScan callback! 
+            // We can just pop and pass it back.
+            Navigator.pop(context, friendPayload);
+          }
+        },
+      ).subscribe();
+
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -61,6 +84,14 @@ class _QrShowScreenState extends State<QrShowScreen> {
       );
       setState(() => _isLoading = false);
     }
+  }
+
+  @override
+  void dispose() {
+    if (_channel != null) {
+      _supabase.removeChannel(_channel!);
+    }
+    super.dispose();
   }
 
   @override
@@ -103,6 +134,19 @@ class _QrShowScreenState extends State<QrShowScreen> {
                 size: 250.0,
                 backgroundColor: Colors.white,
               ),
+            ),
+            const SizedBox(height: 30),
+            // ── Emulator bypass: Copy payload to clipboard ──
+            FilledButton.tonalIcon(
+              icon: const Icon(Icons.copy_rounded),
+              label: const Text('Emulator bypass: Copy QR text'),
+              onPressed: () async {
+                await Clipboard.setData(ClipboardData(text: qrData));
+                if (!context.mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('QR code copied to clipboard')),
+                );
+              },
             ),
             const SizedBox(height: 30),
             const Text(

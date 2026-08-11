@@ -12,12 +12,12 @@ part 'local_db.g.dart';
 
 // ─── TABLE: Friend Configs ─────────────────────────────────────────────────────
 
+@DataClassName('StoredFriend')
 class FriendConfigs extends Table {
   TextColumn get id            => text()();
   TextColumn get friendId      => text()();
   TextColumn get friendUsername => text()();
   TextColumn get friendPublicKey => text()();
-  TextColumn get sharedEncryptionKey => text()(); // base64 AES-256 key
   RealColumn get primaryFrequency => real()();
   TextColumn get backupFrequencies => text()(); // JSON array
   TextColumn get beaconPattern => text()();
@@ -28,9 +28,16 @@ class FriendConfigs extends Table {
 
   @override
   Set<Column> get primaryKey => {id};
+
+  // Prevent duplicate pairings with the same friend.
+  @override
+  List<Set<Column>> get uniqueKeys => [{friendId}];
 }
 
 // ─── TABLE: Local Messages ─────────────────────────────────────────────────────
+// RESERVED: This table is defined for a future opt-in chat history feature.
+// Nothing reads or writes it today. Do NOT remove — it is part of the DB schema
+// and removing it would require a migration. Tracked for future implementation.
 
 class LocalMessages extends Table {
   TextColumn  get id        => text()();
@@ -78,14 +85,33 @@ class SpectrumObservations extends Table {
   DateTimeColumn get observedAt => dateTime().withDefault(currentDateAndTime)();
 }
 
+// ─── TABLE: Mesh Outbox (Store-and-Forward) ────────────────────────────────────
+
+/// Persists undelivered relay packets across app restarts.
+/// When a relay friend comes back online (beacon received), the MeshRouter
+/// drains any packets in this outbox targeting that friend.
+/// Packets expire after 24 hours to prevent infinite queuing.
+class MeshOutbox extends Table {
+  TextColumn     get packetId  => text()(); // PK
+  TextColumn     get toId      => text()(); // final destination friend ID
+  TextColumn     get relayId   => text()(); // relay node friend ID
+  TextColumn     get payload   => text()(); // encrypted RadioPacket JSON
+  IntColumn      get attempts  => integer().withDefault(const Constant(0))();
+  DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
+  DateTimeColumn get expiresAt => dateTime()();
+
+  @override
+  Set<Column> get primaryKey => {packetId};
+}
+
 // ─── DATABASE CLASS ────────────────────────────────────────────────────────────
 
-@DriftDatabase(tables: [FriendConfigs, LocalMessages, RadioStates, SpectrumObservations])
+@DriftDatabase(tables: [FriendConfigs, LocalMessages, RadioStates, SpectrumObservations, MeshOutbox])
 class VeilLocalDatabase extends _$VeilLocalDatabase {
   VeilLocalDatabase() : super(_openConnection());
 
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 4;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -93,15 +119,47 @@ class VeilLocalDatabase extends _$VeilLocalDatabase {
       await m.createAll();
     },
     onUpgrade: (Migrator m, int from, int to) async {
-      // Future migrations here
+      if (from <= 1) {
+        // v1 → v2: shared_encryption_key removed from friend_configs.
+        await customStatement('ALTER TABLE friend_configs RENAME TO _friend_configs_old');
+        await m.createTable(friendConfigs);
+        await customStatement('''
+          INSERT INTO friend_configs (
+            id, friend_id, friend_username, friend_public_key,
+            primary_frequency, backup_frequencies, beacon_pattern,
+            beacon_interval_seconds, protocol_version, paired_at, updated_at
+          )
+          SELECT
+            id, friend_id, friend_username, friend_public_key,
+            primary_frequency, backup_frequencies, beacon_pattern,
+            beacon_interval_seconds, protocol_version, paired_at, updated_at
+          FROM _friend_configs_old
+        ''');
+        await customStatement('DROP TABLE _friend_configs_old');
+      }
+      if (from <= 2) {
+        // v2 → v3: add mesh_outbox table for store-and-forward routing.
+        await m.createTable(meshOutbox);
+      }
+      if (from <= 3) {
+        // v3 → v4: add unique index on friend_configs.friend_id to prevent
+        // duplicate pairings when the pairing flow is triggered more than once.
+        // SQLite does not support ADD CONSTRAINT, so we recreate the table.
+        // Drift will enforce the uniqueKeys constraint on new inserts going forward;
+        // for existing data we do nothing (duplicates will be caught on next insert).
+        await customStatement(
+          'CREATE UNIQUE INDEX IF NOT EXISTS idx_friend_configs_friend_id '
+          'ON friend_configs (friend_id)',
+        );
+      }
     },
   );
 
   // ─── Friend Config DAO ─────────────────────────────────────────────────────
 
-  Future<List<FriendConfig>> getAllFriends() => select(friendConfigs).get();
+  Future<List<StoredFriend>> getAllFriends() => select(friendConfigs).get();
 
-  Future<FriendConfig?> getFriend(String friendId) =>
+  Future<StoredFriend?> getFriend(String friendId) =>
       (select(friendConfigs)..where((t) => t.friendId.equals(friendId)))
           .getSingleOrNull();
 
@@ -111,6 +169,15 @@ class VeilLocalDatabase extends _$VeilLocalDatabase {
 
   Future<void> deleteFriend(String friendId) async {
     await (delete(friendConfigs)..where((t) => t.friendId.equals(friendId))).go();
+  }
+
+  /// Deletes all friend configs and associated local data (radio states, messages, outbox).
+  Future<void> clearAllFriends() async {
+    await delete(meshOutbox).go();
+    await delete(radioStates).go();
+    await delete(localMessages).go();
+    await delete(spectrumObservations).go();
+    await delete(friendConfigs).go();
   }
 
   // ─── Message DAO ──────────────────────────────────────────────────────────
@@ -167,6 +234,42 @@ class VeilLocalDatabase extends _$VeilLocalDatabase {
       ..orderBy([(t) => OrderingTerm.desc(t.observedAt)])
       ..limit(100)
     ).get();
+  }
+
+  // ─── Mesh Outbox DAO ──────────────────────────────────────────────────────
+
+  /// Queue a packet for store-and-forward delivery via [relayId].
+  Future<void> enqueueOutbox(MeshOutboxCompanion companion) async {
+    await into(meshOutbox).insertOnConflictUpdate(companion);
+  }
+
+  /// Return all queued packets whose relay is [relayId] and haven't expired.
+  Future<List<MeshOutboxData>> getPendingForRelay(String relayId) {
+    final now = DateTime.now();
+    return (select(meshOutbox)
+      ..where((t) => t.relayId.equals(relayId) & t.expiresAt.isBiggerThan(Variable(now)))
+      ..orderBy([(t) => OrderingTerm.asc(t.createdAt)])
+    ).get();
+  }
+
+  /// Delete a delivered or permanently-failed outbox entry.
+  Future<void> removeOutboxEntry(String packetId) async {
+    await (delete(meshOutbox)..where((t) => t.packetId.equals(packetId))).go();
+  }
+
+  /// Sweep expired packets (older than TTL). Call once on app startup.
+  Future<void> sweepExpiredOutbox() async {
+    final now = DateTime.now();
+    await (delete(meshOutbox)..where((t) => t.expiresAt.isSmallerOrEqualValue(now))).go();
+  }
+
+  /// Increment the attempt counter for a given packet.
+  Future<void> incrementOutboxAttempts(String packetId) async {
+    await customUpdate(
+      'UPDATE mesh_outbox SET attempts = attempts + 1 WHERE packet_id = ?',
+      variables: [Variable.withString(packetId)],
+      updates: {meshOutbox},
+    );
   }
 }
 

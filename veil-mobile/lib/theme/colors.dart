@@ -1,6 +1,6 @@
 // Veil Brand Colors
 // ══════════════════════════════════════════════════════
-// No internet. No trace. Just connection.
+// Uncompromised privacy. Absolute security.
 // ══════════════════════════════════════════════════════
 
 import 'package:flutter/material.dart';
@@ -23,6 +23,7 @@ abstract class VeilColors {
   static const Color signalGreen    = Color(0xFF00FF88);  // Active/connected
   static const Color signalGreenFaint = Color(0x1A00FF88); // Transparent overlay
   static const Color signalGreenDim   = Color(0xFF00CC70); // Dimmer variant
+  static const Color cyan           = Color(0xFF00E5FF);  // Neon cyan for animations
 
   // ─── Text ────────────────────────────────────────────
   static const Color textPrimary    = Color(0xFFF8F8F8);  // Primary text

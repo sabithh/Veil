@@ -1,5 +1,6 @@
 // Veil Add Friend Screen with Pairing Flow
 
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -26,9 +27,12 @@ class AddFriendScreen extends StatefulWidget {
 
 class _AddFriendScreenState extends State<AddFriendScreen> {
   final _searchCtrl = TextEditingController();
+  Timer? _searchDebounce;
+  bool _debounceActive = false;
 
   @override
   void dispose() {
+    _searchDebounce?.cancel();
     _searchCtrl.dispose();
     super.dispose();
   }
@@ -58,10 +62,14 @@ class _AddFriendScreenState extends State<AddFriendScreen> {
                     style: OutlinedButton.styleFrom(
                       padding: const EdgeInsets.symmetric(vertical: 12),
                     ),
-                    onPressed: () {
-                      Navigator.of(context).push(
+                    onPressed: () async {
+                      final payload = await Navigator.of(context).push<QrPayload>(
                         MaterialPageRoute(builder: (_) => const QrShowScreen()),
                       );
+                      if (!mounted) return;
+                      if (payload != null) {
+                        widget.onQrScan(payload);
+                      }
                     },
                   ),
                 ),
@@ -114,7 +122,12 @@ class _AddFriendScreenState extends State<AddFriendScreen> {
                 prefixIcon: Icon(Icons.search_rounded),
               ),
               onChanged: (q) {
-                context.read<FriendsBloc>().add(FriendsSearchRequested(q.trim()));
+                _searchDebounce?.cancel();
+                setState(() => _debounceActive = q.trim().length >= 2);
+                _searchDebounce = Timer(const Duration(milliseconds: 400), () {
+                  setState(() => _debounceActive = false);
+                  context.read<FriendsBloc>().add(FriendsSearchRequested(q.trim()));
+                });
               },
             ),
           ).animate().fadeIn(duration: 400.ms),
@@ -123,36 +136,68 @@ class _AddFriendScreenState extends State<AddFriendScreen> {
           Expanded(
             child: BlocBuilder<FriendsBloc, FriendsState>(
               builder: (context, state) {
+                // Show spinner while debounce is pending or bloc is loading
+                if (_debounceActive ||
+                    (state is FriendsSearchResults && state.isLoading)) {
+                  return const Center(
+                      child: CircularProgressIndicator(color: VeilColors.purple));
+                }
+
                 if (state is FriendsSearchResults) {
-                  if (state.isLoading) {
-                    return const Center(
-                        child: CircularProgressIndicator(color: VeilColors.purple));
-                  }
-                  if (state.results.isEmpty && _searchCtrl.text.isNotEmpty) {
+                  if (state.hasError) {
                     return Center(
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          const Icon(Icons.person_search_rounded,
+                          const Icon(Icons.cloud_off_rounded,
                               color: VeilColors.textMuted, size: 48),
                           const SizedBox(height: 16),
-                          Text('No users found', style: VeilTypography.bodyMedium),
+                          Text('Search failed',
+                              style: VeilTypography.titleMedium),
+                          const SizedBox(height: 6),
+                          Text('Check your connection and try again.',
+                              style: VeilTypography.bodySmall
+                                  .copyWith(color: VeilColors.textMuted)),
                         ],
                       ),
                     );
                   }
 
-                  return ListView.builder(
-                    padding: const EdgeInsets.symmetric(vertical: 16),
-                    itemCount: state.results.length,
-                    itemBuilder: (context, i) {
-                      final user = state.results[i];
-                      return _UserResultTile(
-                        username:  user.username,
-                        onRequestTap: () => _onRequest(user),
-                      ).animate(delay: Duration(milliseconds: i * 60)).fadeIn().slideX(begin: -0.05);
-                    },
-                  );
+                  if (state.results.isEmpty && _searchCtrl.text.trim().isNotEmpty) {
+                    final query = _searchCtrl.text.trim();
+                    return Center(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          const Icon(Icons.person_off_outlined,
+                              color: VeilColors.textMuted, size: 48),
+                          const SizedBox(height: 16),
+                          Text('No users found for "$query"',
+                              style: VeilTypography.titleMedium,
+                              textAlign: TextAlign.center),
+                          const SizedBox(height: 6),
+                          Text('Check the spelling or ask them to sign up.',
+                              style: VeilTypography.bodySmall
+                                  .copyWith(color: VeilColors.textMuted),
+                              textAlign: TextAlign.center),
+                        ],
+                      ),
+                    );
+                  }
+
+                  if (state.results.isNotEmpty) {
+                    return ListView.builder(
+                      padding: const EdgeInsets.symmetric(vertical: 16),
+                      itemCount: state.results.length,
+                      itemBuilder: (context, i) {
+                        final user = state.results[i];
+                        return _UserResultTile(
+                          username: user.username,
+                          onRequestTap: () => _onRequest(user),
+                        ).animate(delay: Duration(milliseconds: i * 60)).fadeIn().slideX(begin: -0.05);
+                      },
+                    );
+                  }
                 }
 
                 if (state is FriendRequestSentState) {
@@ -183,6 +228,10 @@ class _AddFriendScreenState extends State<AddFriendScreen> {
                       const SizedBox(height: 16),
                       Text('Search for a friend by username',
                           style: VeilTypography.bodyMedium),
+                      const SizedBox(height: 6),
+                      Text('Type at least 2 characters',
+                          style: VeilTypography.bodySmall
+                              .copyWith(color: VeilColors.textMuted)),
                     ],
                   ).animate().fadeIn(),
                 );

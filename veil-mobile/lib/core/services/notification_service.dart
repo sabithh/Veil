@@ -1,14 +1,13 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:developer' as developer;
-import 'package:cryptography/cryptography.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../features/radio/services/radio_manager.dart';
 import '../../features/radio/protocol/packet.dart';
-import '../crypto/encryptor.dart';
+import 'notification_tap_stream.dart';
 
 class NotificationService {
   final SupabaseClient _supabase;
@@ -46,9 +45,26 @@ class NotificationService {
     const AndroidInitializationSettings androidSettings =
         AndroidInitializationSettings('@mipmap/ic_launcher');
 
+    // iOS/macOS: request alert, badge, and sound permission at init time.
+    const DarwinInitializationSettings darwinSettings =
+        DarwinInitializationSettings(
+      requestAlertPermission: true,
+      requestBadgePermission: true,
+      requestSoundPermission: true,
+    );
+
     await _plugin.initialize(
-      settings: const InitializationSettings(android: androidSettings),
-      onDidReceiveNotificationResponse: (_) {},
+      settings: const InitializationSettings(
+        android: androidSettings,
+        iOS: darwinSettings,
+        macOS: darwinSettings,
+      ),
+      onDidReceiveNotificationResponse: (response) {
+        final friendId = response.payload;
+        if (friendId != null && friendId.isNotEmpty) {
+          emitNotificationTap(friendId);
+        }
+      },
     );
 
     // Android 8+ (API 26+) requires the channel to exist before any
@@ -73,6 +89,7 @@ class NotificationService {
     _listenForRadioMessages();
     _subscribeToDmChannels();
     _listenForFriendRequests();
+    _listenForFcmForeground();
   }
 
   // ─── Radio (offline) message notifications ──────────────────────────────────
@@ -87,8 +104,7 @@ class NotificationService {
       final friendName = _friendNameCache[packet.fromId];
       if (friendName == null) return; // not a known friend
 
-      final preview = await _tryDecryptRadio(packet);
-      _showNotification(friendName, preview);
+      _showNotification(friendName, '🔒 New encrypted message', friendId: packet.fromId);
     });
   }
 
@@ -119,26 +135,13 @@ class NotificationService {
           final fromId = inner['fr'] as String?;
           if (fromId == null || fromId == _myUserId) return;
 
-          final ct      = inner['ct'] as String? ?? '';
-          final preview = await _tryDecryptOnline(ct, friendId);
-          _showNotification(friendName, preview);
-        } catch (_) {}
+          _showNotification(friendName, '🔒 New encrypted message', friendId: friendId);
+        } catch (e, st) {
+          developer.log('Error handling DM broadcast', name: 'NotificationService', error: e, stackTrace: st);
+        }
       },
     ).subscribe();
     _dmChannels.add(ch);
-  }
-
-  Future<String> _tryDecryptOnline(String ct, String friendId) async {
-    try {
-      final key     = await _deriveSharedKey(_myUserId, friendId);
-      final plain   = await VeilEncryptor.decrypt(ct, VeilEncryptor.keyFromBase64(key));
-      final json    = jsonDecode(plain) as Map<String, dynamic>;
-      final text    = (json['text'] as String?)?.trim() ?? '';
-      if (text.isEmpty) return 'New encrypted message';
-      return text.length > 120 ? '${text.substring(0, 120)}...' : text;
-    } catch (_) {
-      return 'New encrypted message';
-    }
   }
 
   // ─── Friend cache ───────────────────────────────────────────────────────────
@@ -217,7 +220,9 @@ class NotificationService {
     // Tear down existing DM channels before rebuilding so we don't leak
     // subscriptions or miss newly-added friends.
     for (final ch in _dmChannels) {
-      try { _supabase.removeChannel(ch); } catch (_) {}
+      try { _supabase.removeChannel(ch); } catch (e, st) {
+        developer.log('Failed to remove channel', name: 'NotificationService', error: e, stackTrace: st);
+      }
     }
     _dmChannels.clear();
     _friendNameCache.clear();
@@ -225,31 +230,14 @@ class NotificationService {
     _refreshFriendCache().then((_) => _subscribeToDmChannels());
   }
 
-  // ─── Decrypt helpers ────────────────────────────────────────────────────────
-
-  Future<String> _tryDecryptRadio(RadioPacket packet) async {
-    try {
-      final key       = await _deriveSharedKey(_myUserId, packet.fromId);
-      final plain     = await VeilEncryptor.decrypt(
-          packet.encryptedPayload, VeilEncryptor.keyFromBase64(key));
-      final json      = jsonDecode(plain) as Map<String, dynamic>;
-      final text      = (json['text'] as String?)?.trim() ?? '';
-      if (text.isEmpty) return 'New encrypted message';
-      return text.length > 120 ? '${text.substring(0, 120)}...' : text;
-    } catch (_) {
-      return 'New encrypted message';
-    }
-  }
-
-  Future<String> _deriveSharedKey(String userA, String userB) async {
-    final pair   = [userA, userB]..sort();
-    final digest = await Sha256().hash(utf8.encode('${pair[0]}:${pair[1]}'));
-    return base64Encode(digest.bytes);
-  }
-
   // ─── Show notification ──────────────────────────────────────────────────────
 
-  Future<void> _showNotification(String title, String body) async {
+  static int _notifCounter = 0;
+  // Bounded to 10 000 to keep IDs stable across restarts and compatible with
+  // Android's int32 notification ID range. The modulo also prevents overflow.
+  static int _nextNotificationId() => (_notifCounter++ % 10000) + 1;
+
+  Future<void> _showNotification(String title, String body, {String? friendId}) async {
     try {
       const AndroidNotificationDetails androidDetails =
           AndroidNotificationDetails(
@@ -270,15 +258,36 @@ class NotificationService {
         ledOffMs:         1000,
       );
       await _plugin.show(
-        id:                  DateTime.now().millisecondsSinceEpoch % 100000,
+        id:                  _nextNotificationId(),
         title:               title,
         body:                body,
+        payload:             friendId,
         notificationDetails: const NotificationDetails(android: androidDetails),
       );
     } catch (e, st) {
       developer.log('Failed to show notification',
           name: 'NotificationService', error: e, stackTrace: st);
     }
+  }
+
+  // ─── FCM foreground messages ────────────────────────────────────────────────
+
+  /// When the app is in the foreground Android suppresses FCM notification
+  /// messages — they arrive on [FirebaseMessaging.onMessage] but are never
+  /// shown by the system. We show them ourselves via flutter_local_notifications
+  /// so the user always sees them regardless of app state.
+  void _listenForFcmForeground() {
+    FirebaseMessaging.onMessage.listen((RemoteMessage message) {
+      final notification = message.notification;
+      if (notification == null) return;
+      final friendId = message.data['friend_id'] as String?;
+      if (friendId != null && friendId == currentlyViewingFriendId) return;
+      _showNotification(
+        notification.title ?? 'Veil',
+        notification.body ?? '🔒 New encrypted message',
+        friendId: friendId,
+      );
+    });
   }
 
   // ─── Dispose ────────────────────────────────────────────────────────────────
@@ -289,7 +298,9 @@ class NotificationService {
       _supabase.removeChannel(_friendRequestChannel!);
     }
     for (final ch in _dmChannels) {
-      try { _supabase.removeChannel(ch); } catch (_) {}
+      try { _supabase.removeChannel(ch); } catch (e, st) {
+        developer.log('Failed to remove channel during dispose', name: 'NotificationService', error: e, stackTrace: st);
+      }
     }
     _dmChannels.clear();
   }

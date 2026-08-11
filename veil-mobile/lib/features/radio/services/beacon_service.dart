@@ -4,6 +4,7 @@
 
 import 'dart:async';
 import 'dart:convert';
+import 'dart:developer' as developer;
 import 'package:cryptography/cryptography.dart' show SimpleKeyPair;
 import 'package:uuid/uuid.dart';
 import '../../pairing/models/friend_config.dart';
@@ -23,8 +24,8 @@ class BeaconService {
   Timer? _beaconTimer;
   SimpleKeyPair? _cachedKeyPair;
   final Map<String, DateTime> _lastSeenFriends = {};
-  final _friendConnectedController = StreamController<String>.broadcast();
-  final _friendDisconnectedController = StreamController<String>.broadcast();
+  StreamController<String> _friendConnectedController = StreamController<String>.broadcast();
+  StreamController<String> _friendDisconnectedController = StreamController<String>.broadcast();
 
   BeaconService({
     required VeilRadioInterface radio,
@@ -42,6 +43,13 @@ class BeaconService {
   void startBeaconing(List<FriendConfig> friends) {
     stopBeaconing();
 
+    if (_friendConnectedController.isClosed) {
+      _friendConnectedController = StreamController<String>.broadcast();
+    }
+    if (_friendDisconnectedController.isClosed) {
+      _friendDisconnectedController = StreamController<String>.broadcast();
+    }
+
     // Beacon every 30 seconds to all known friends
     _beaconTimer = Timer.periodic(const Duration(seconds: 30), (_) {
       _broadcastBeacons(friends);
@@ -54,6 +62,16 @@ class BeaconService {
   void stopBeaconing() {
     _beaconTimer?.cancel();
     _beaconTimer = null;
+    _lastSeenFriends.clear();
+  }
+
+  /// Clean up resources (close stream controllers).
+  Future<void> dispose() async {
+    _beaconTimer?.cancel();
+    _beaconTimer = null;
+    _lastSeenFriends.clear();
+    await _friendConnectedController.close();
+    await _friendDisconnectedController.close();
   }
 
   // ─── Process Incoming Packets ─────────────────────────────────────────────────
@@ -95,7 +113,13 @@ class BeaconService {
     try {
       final keyBytes = VeilEncryptor.keyFromBase64(friend.sharedEncryptionKey);
       await VeilEncryptor.decrypt(packet.encryptedPayload, keyBytes);
-    } catch (_) {
+    } catch (e, st) {
+      developer.log(
+        'Beacon decryption failed',
+        name: 'BeaconService',
+        error: e,
+        stackTrace: st,
+      );
       return false;
     }
 
@@ -106,8 +130,13 @@ class BeaconService {
       _friendConnectedController.add(friend.friendId);
     }
 
-    // Send ACK back
-    await _sendAck(packet, friend);
+    // Send ACK back (best-effort — a failed transmit must not abort the receive loop)
+    try {
+      await _sendAck(packet, friend);
+    } catch (e, st) {
+      developer.log('Failed to send beacon ACK',
+          name: 'BeaconService', error: e, stackTrace: st);
+    }
     return true;
   }
 
@@ -131,17 +160,22 @@ class BeaconService {
     for (final friend in friends) {
       try {
         await _sendBeacon(friend, _cachedKeyPair!);
-      } catch (_) {
-        // Continue with remaining friends
+      } catch (e, st) {
+        developer.log(
+          'Failed to send beacon to ${friend.friendId}',
+          name: 'BeaconService',
+          error: e,
+          stackTrace: st,
+        );
       }
     }
   }
 
   Future<void> _sendBeacon(FriendConfig friend, SimpleKeyPair keyPair) async {
+    final now = DateTime.now().millisecondsSinceEpoch;
     final payload = jsonEncode({
       'type': 'beacon',
-      'ts': DateTime.now().millisecondsSinceEpoch,
-      'battery': 85, // Would come from BatteryInfo plugin
+      'ts': now,
       'patternHash': friend.beaconPattern,
     });
 
@@ -153,7 +187,7 @@ class BeaconService {
       packetId:         packetId,
       fromId:           _myUserId,
       toId:             friend.friendId,
-      timestamp:        DateTime.now().millisecondsSinceEpoch,
+      timestamp:        now,
       encryptedPayload: encrypted,
     );
     final sig = await VeilSigner.sign(signBytes, keyPair);
@@ -164,7 +198,7 @@ class BeaconService {
       toId:             friend.friendId,
       encryptedPayload: encrypted,
       signature:        sig,
-      timestamp:        DateTime.now().millisecondsSinceEpoch,
+      timestamp:        now,
       type:             PacketType.beacon,
     );
 
@@ -173,28 +207,23 @@ class BeaconService {
 
   Future<void> _sendAck(RadioPacket beacon, FriendConfig friend) async {
     final keyPair = _cachedKeyPair ?? await _keyManager.loadKeyPair();
-    final payload = jsonEncode({'ack': beacon.packetId, 'ts': DateTime.now().millisecondsSinceEpoch});
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final payload = jsonEncode({'ack': beacon.packetId, 'ts': now});
     final keyBytes  = VeilEncryptor.keyFromBase64(friend.sharedEncryptionKey);
     final encrypted = await VeilEncryptor.encrypt(payload, keyBytes);
     final packetId  = _uuid.v4();
 
     final signBytes = VeilSigner.packetSigningBytes(
       packetId: packetId, fromId: _myUserId, toId: friend.friendId,
-      timestamp: DateTime.now().millisecondsSinceEpoch, encryptedPayload: encrypted,
+      timestamp: now, encryptedPayload: encrypted,
     );
     final sig = await VeilSigner.sign(signBytes, keyPair);
 
     await _radio.transmit(RadioPacket(
       packetId: packetId, fromId: _myUserId, toId: friend.friendId,
       encryptedPayload: encrypted, signature: sig,
-      timestamp: DateTime.now().millisecondsSinceEpoch,
+      timestamp: now,
       type: PacketType.ack,
     ));
-  }
-
-  void dispose() {
-    stopBeaconing();
-    _friendConnectedController.close();
-    _friendDisconnectedController.close();
   }
 }

@@ -3,6 +3,7 @@
 // Drives the chat transport choice: internet -> online mode, no internet -> radio.
 
 import 'dart:async';
+import 'dart:developer' as developer;
 import 'package:connectivity_plus/connectivity_plus.dart';
 
 class ConnectivityService {
@@ -24,7 +25,8 @@ class ConnectivityService {
     try {
       final result = await _connectivity.checkConnectivity();
       _isOnline = _resultToOnline(result);
-    } catch (_) {
+    } catch (e, st) {
+      developer.log('Failed to check initial connectivity', name: 'ConnectivityService', error: e, stackTrace: st);
       _isOnline = false;
     }
     _controller.add(_isOnline);

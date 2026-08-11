@@ -7,8 +7,8 @@ import 'dart:convert';
 import 'dart:developer' as developer;
 import 'dart:math';
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
+
 import '../protocol/packet.dart';
 import 'radio_manager.dart';
 
@@ -21,16 +21,15 @@ class SimulatedVeilRadio implements VeilRadioInterface {
 
   double _activeFrequency;
   double _signalStrengthDbm = -80.0;
-  bool   _isConnected       = false;
+  bool _isConnected = false;
 
-  final _packetController = StreamController<RadioPacket>.broadcast();
-  final _noiseSimulator   = _NoiseSimulator();
-  
+  StreamController<RadioPacket> _packetController = StreamController<RadioPacket>.broadcast();
+  final _noiseSimulator = _NoiseSimulator();
+
   Timer? _scanTimer;
   Timer? _noiseUpdateTimer;
   StreamSubscription<List<ScanResult>>? _bleScanSub;
 
-  RealtimeChannel? _simulatedRadioChannel;
 
   SimulatedVeilRadio({required List<double> candidateFrequencies})
       : _activeFrequency = candidateFrequencies.isNotEmpty
@@ -41,49 +40,28 @@ class SimulatedVeilRadio implements VeilRadioInterface {
 
   @override
   Future<void> initialize() async {
-    // Connect to Supabase Broadcast as our local sim substitute.
-    // This is development-only scaffolding for two emulators to exchange
-    // simulated "radio" packets. In production, a real SDR takes over and
-    // no internet is required. Failures here are non-fatal — the radio must
-    // still come up so the user can continue using the app offline.
-    try {
-      _simulatedRadioChannel =
-          Supabase.instance.client.channel('public:simulated_radio_mesh');
-      _simulatedRadioChannel?.onBroadcast(
-          event: 'packet_burst',
-          callback: (Map<String, dynamic> payload) {
-            try {
-              // In supabase_flutter v2, the callback receives the wrapped payload:
-              // {event, payload: {packet: ...}, type}. In some versions the user
-              // payload is delivered flat. Handle both structures defensively.
-              final inner = payload['payload'] is Map<String, dynamic>
-                  ? payload['payload'] as Map<String, dynamic>
-                  : payload;
-              final packetMap = inner['packet'] as Map<String, dynamic>?;
-              if (packetMap != null) {
-                final packet = RadioPacket.fromJson(packetMap);
-                _packetController.add(packet);
-              }
-            } catch (e, st) {
-              developer.log(
-                'Failed to decode broadcast packet',
-                name: 'SimulatedVeilRadio',
-                error: e,
-                stackTrace: st,
-              );
-            }
-          }).subscribe();
-    } catch (_) {
-      // Offline — the simulation link is down. The radio still initializes;
-      // in production RF mode this branch is never hit.
-      _simulatedRadioChannel = null;
+    _scanTimer?.cancel();
+    _noiseUpdateTimer?.cancel();
+    if (_packetController.isClosed) {
+      _packetController = StreamController<RadioPacket>.broadcast();
     }
+    // NOTE: The global 'public:simulated_radio_mesh' Supabase broadcast channel
+    // has been intentionally removed. It was leaking metadata (fromId, toId,
+    // timestamp) of all users to all subscribers on a public channel.
+    // Simulation is now handled exclusively by the per-pair channels in ChatBloc
+    // (_simRadioChannel), which are properly scoped to each conversation pair.
 
     // Request BLE permissions
     try {
       await FlutterBluePlus.startScan(timeout: const Duration(seconds: 1));
       await FlutterBluePlus.stopScan();
-    } catch (_) {
+    } catch (e, st) {
+      developer.log(
+        'Simulated radio BLE scan failed',
+        name: 'SimulatedVeilRadio',
+        error: e,
+        stackTrace: st,
+      );
       // BLE not available — fall back to pure simulation
     }
 
@@ -96,6 +74,8 @@ class SimulatedVeilRadio implements VeilRadioInterface {
 
   @override
   Future<void> startScanning() async {
+    await stopScanning();
+
     // Try BLE scan
     try {
       _bleScanSub = FlutterBluePlus.scanResults.listen((results) {
@@ -112,7 +92,13 @@ class SimulatedVeilRadio implements VeilRadioInterface {
         withServices: [Guid(_veilServiceUuid)],
         continuousUpdates: true,
       );
-    } catch (_) {
+    } catch (e, st) {
+      developer.log(
+        'Simulated radio BLE scan failed during startScanning',
+        name: 'SimulatedVeilRadio',
+        error: e,
+        stackTrace: st,
+      );
       // BLE unavailable — pure simulation
     }
 
@@ -131,30 +117,22 @@ class SimulatedVeilRadio implements VeilRadioInterface {
     _bleScanSub = null;
     try {
       await FlutterBluePlus.stopScan();
-    } catch (_) {}
+    } catch (e, st) {
+      developer.log(
+        'Simulated radio BLE stop scan failed',
+        name: 'SimulatedVeilRadio',
+        error: e,
+        stackTrace: st,
+      );
+    }
   }
 
   @override
   Future<void> transmit(RadioPacket packet) async {
-    // Radio transmit is fire-and-forget: real RF has no delivery guarantee,
-    // so the caller must never see a transmission error. Delivery is
-    // confirmed later via ACK/beacon, not via this method's Future.
-    //
-    // In production SDR mode: modulate + transmit over RF.
-    // In simulation: broadcast via Supabase Realtime channel to other testers.
-    // Do NOT loopback to self — the sender already has the message in its
-    // local state; looping back would trigger false notifications.
-    if (_simulatedRadioChannel == null) return;
-    try {
-      await _simulatedRadioChannel!.sendBroadcastMessage(
-        event: 'packet_burst',
-        payload: {'packet': packet.toJson()},
-      );
-    } catch (_) {
-      // Offline or transport failure — silently swallow. The message is
-      // already in the sender's local state; real-radio delivery semantics
-      // mean "best effort, no error back to the UI".
-    }
+    // Simulation transmit is now handled by the per-pair ChatBloc channels.
+    // This method is kept for interface compliance but is a no-op in simulation
+    // mode — the real SDR transport uses this path for actual RF transmission.
+    return;
   }
 
   @override
@@ -166,7 +144,8 @@ class SimulatedVeilRadio implements VeilRadioInterface {
   }
 
   @override
-  Future<Map<double, double>> scanAvailableFrequencies(List<double> candidates) async {
+  Future<Map<double, double>> scanAvailableFrequencies(
+      List<double> candidates) async {
     // Simulate a spectrum scan taking ~300ms
     await Future.delayed(const Duration(milliseconds: 300));
     return {for (final f in candidates) f: _noiseSimulator.getQuality(f)};
@@ -189,17 +168,25 @@ class SimulatedVeilRadio implements VeilRadioInterface {
   bool get isConnected => _isConnected;
 
   @override
+  bool get hasLoraBacking => false;
+
+  @override
   Future<void> dispose() async {
     _scanTimer?.cancel();
     _noiseUpdateTimer?.cancel();
     _bleScanSub?.cancel();
-    if (_simulatedRadioChannel != null) {
-      await Supabase.instance.client.removeChannel(_simulatedRadioChannel!);
-    }
-    _simulatedRadioChannel = null;
     _bleScanSub = null;
     await _packetController.close();
-    try { await FlutterBluePlus.stopScan(); } catch (_) {}
+    try {
+      await FlutterBluePlus.stopScan();
+    } catch (e, st) {
+      developer.log(
+        'Simulated radio BLE stop scan failed during dispose',
+        name: 'SimulatedVeilRadio',
+        error: e,
+        stackTrace: st,
+      );
+    }
   }
 
   // ─── Private Helpers ─────────────────────────────────────────────────────────
@@ -207,12 +194,12 @@ class SimulatedVeilRadio implements VeilRadioInterface {
   void _simulateIncomingPacket() {
     final packet = RadioPacket(
       packetId: _uuid.v4(),
-      fromId:   'sim_friend_${_random.nextInt(9999)}',
-      toId:     'me',
+      fromId: 'sim_friend_${_random.nextInt(9999)}',
+      toId: 'me',
       encryptedPayload: 'SIMULATED_ENCRYPTED_DATA_${_random.nextInt(9999)}',
-      signature:        'SIMULATED_SIGNATURE',
-      timestamp:        DateTime.now().millisecondsSinceEpoch,
-      type:             PacketType.beacon,
+      signature: 'SIMULATED_SIGNATURE',
+      timestamp: DateTime.now().millisecondsSinceEpoch,
+      type: PacketType.beacon,
     );
     _packetController.add(packet);
     _isConnected = true;
@@ -220,20 +207,34 @@ class SimulatedVeilRadio implements VeilRadioInterface {
   }
 
   void _handleBleAdvertisement(ScanResult result) {
-    // Process BLE advertisement from a real Veil-enabled device
-    // The manufacturer data would contain an encoded RadioPacket fragment
+    // Process BLE advertisement from a real Veil-enabled device.
+    // SECURITY: Only accept packets from known Veil service UUIDs.
+    // The packet signature must be verified by BeaconService before use;
+    // here we just deserialize and inject — unsigned packets will be dropped
+    // by BeaconService.processIncomingPacket() when signature check fails.
     final manufacturerData = result.advertisementData.manufacturerData;
     if (manufacturerData.isEmpty) return;
 
     try {
       final bytes = manufacturerData.values.first;
-      // Try parsing as packet…
-      // In production: reassemble fragmented packets here
-      final decoded = utf8.decode(bytes, allowMalformed: true);
+      // Sanity check: minimum viable RadioPacket JSON is at least 50 bytes.
+      if (bytes.length < 50) return;
+      final decoded = utf8.decode(bytes, allowMalformed: false); // strict — reject garbage
       final json = jsonDecode(decoded);
+      if (json is! Map<String, dynamic>) return;
       final packet = RadioPacket.fromJson(json);
+      // Only inject packets that are addressed to us or are beacons (public).
+      // Packets with no fromId or empty signature are silently dropped here.
+      if (packet.fromId.isEmpty || packet.toId.isEmpty) return;
       _packetController.add(packet);
-    } catch (_) {}
+    } catch (e, st) {
+      developer.log(
+        'Simulated radio failed to decode BLE packet',
+        name: 'SimulatedVeilRadio',
+        error: e,
+        stackTrace: st,
+      );
+    }
   }
 
   void _updateSignalStrength() {

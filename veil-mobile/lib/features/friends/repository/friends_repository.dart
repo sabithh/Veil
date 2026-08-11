@@ -1,6 +1,7 @@
 // Veil Friends Repository
 
 import 'dart:convert';
+import 'dart:developer' as developer;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -18,7 +19,9 @@ class FriendsRepository {
 
     final response = await _supabase
         .from('profiles')
-        .select()
+        // Select only the fields used by FriendSearchResult — avoids transferring
+        // x25519_public_key and other large fields unnecessarily.
+        .select('id, username, public_key, avatar_url')
       .neq('id', currentUserId)
         .ilike('username', '%$query%')
         .limit(10);
@@ -100,7 +103,9 @@ class FriendsRepository {
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove(_cacheKeyFriends);
-    } catch (_) {}
+    } catch (e, st) {
+      developer.log('Failed to invalidate cache after deleteFriend', name: 'FriendsRepository', error: e, stackTrace: st);
+    }
   }
 
   Future<List<FriendListItem>> listFriends() async {
@@ -112,28 +117,43 @@ class FriendsRepository {
     try {
       final requests = await _supabase
           .from('friend_requests')
-        .select('id, from_user_id, to_user_id, created_at, from_profile:profiles!from_user_id(username, public_key), to_profile:profiles!to_user_id(username, public_key)')
+          .select(
+            'id, from_user_id, to_user_id, created_at, '
+            'from_profile:profiles!from_user_id(username, public_key, x25519_public_key), '
+            'to_profile:profiles!to_user_id(username, public_key, x25519_public_key)',
+          )
           .eq('status', 'accepted')
           .or('from_user_id.eq.$currentUserId,to_user_id.eq.$currentUserId');
 
       final friends = <FriendListItem>[];
       for (final req in requests) {
         final isSender = req['from_user_id'] == currentUserId;
-        final friendProfile = isSender ? req['to_profile'] : req['from_profile'];
-        final friendId = isSender ? req['to_user_id'] as String : req['from_user_id'] as String;
+        final friendProfile = (isSender ? req['to_profile'] : req['from_profile'])
+            as Map<String, dynamic>?;
+        final friendId = isSender
+            ? req['to_user_id'] as String
+            : req['from_user_id'] as String;
 
         friends.add(FriendListItem(
           pairId: req['id'] as String,
           friendId: friendId,
-          friendUsername: friendProfile['username'] as String,
-          friendPublicKey: friendProfile['public_key'] as String,
+          friendUsername: friendProfile?['username'] as String? ?? friendId,
+          friendPublicKey: friendProfile?['public_key'] as String? ?? '',
+          friendX25519PublicKey:
+              friendProfile?['x25519_public_key'] as String?,
           pairedAt: DateTime.parse(req['created_at'] as String),
         ));
       }
 
       await _writeCache(_cacheKeyFriends, friends.map((f) => f.toJson()).toList());
       return friends;
-    } catch (_) {
+    } catch (e, st) {
+      developer.log(
+        'listFriends network call failed, falling back to cached friend list (data may be stale)',
+        name: 'FriendsRepository',
+        error: e,
+        stackTrace: st,
+      );
       return await _readCache(
         _cacheKeyFriends,
         (json) => FriendListItem.fromJson(json),
@@ -155,14 +175,16 @@ class FriendsRepository {
           .map((req) => PendingRequest(
                 requestId: req['id'] as String,
                 senderId: req['from_user_id'] as String,
-              senderUsername: req['sender_profile']['username'] as String,
+                senderUsername: (req['sender_profile'] as Map<String, dynamic>?)?['username'] as String?
+                    ?? req['from_user_id'] as String,
                 createdAt: DateTime.parse(req['created_at'] as String),
               ))
           .toList();
 
       await _writeCache(_cacheKeyPending, pending.map((p) => p.toJson()).toList());
       return pending;
-    } catch (_) {
+    } catch (e, st) {
+      developer.log('listPendingRequests network call failed, falling back to cache', name: 'FriendsRepository', error: e, stackTrace: st);
       return await _readCache(
         _cacheKeyPending,
         (json) => PendingRequest.fromJson(json),
@@ -174,7 +196,9 @@ class FriendsRepository {
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(key, jsonEncode(rows));
-    } catch (_) {}
+    } catch (e, st) {
+      developer.log('Failed to write cache for $key', name: 'FriendsRepository', error: e, stackTrace: st);
+    }
   }
 
   Future<List<T>> _readCache<T>(
@@ -189,7 +213,8 @@ class FriendsRepository {
       return decoded
           .map((e) => fromJson(e as Map<String, dynamic>))
           .toList();
-    } catch (_) {
+    } catch (e, st) {
+      developer.log('Failed to read cache for $key', name: 'FriendsRepository', error: e, stackTrace: st);
       return <T>[];
     }
   }
@@ -210,16 +235,22 @@ class FriendListItem {
   final String friendId;
   final String friendUsername;
   final String friendPublicKey;
+  final String? friendX25519PublicKey;
   final DateTime pairedAt;
   const FriendListItem({
-    required this.pairId, required this.friendId, required this.friendUsername,
-    required this.friendPublicKey, required this.pairedAt,
+    required this.pairId,
+    required this.friendId,
+    required this.friendUsername,
+    required this.friendPublicKey,
+    this.friendX25519PublicKey,
+    required this.pairedAt,
   });
   factory FriendListItem.fromJson(Map<String, dynamic> j) => FriendListItem(
     pairId: j['pair_id'] as String,
     friendId: j['friend_id'] as String,
     friendUsername: j['friend_username'] as String,
     friendPublicKey: j['friend_public_key'] as String,
+    friendX25519PublicKey: j['friend_x25519_public_key'] as String?,
     pairedAt: DateTime.parse(j['paired_at'] as String),
   );
   Map<String, dynamic> toJson() => {
@@ -227,6 +258,8 @@ class FriendListItem {
     'friend_id': friendId,
     'friend_username': friendUsername,
     'friend_public_key': friendPublicKey,
+    if (friendX25519PublicKey != null)
+      'friend_x25519_public_key': friendX25519PublicKey,
     'paired_at': pairedAt.toIso8601String(),
   };
 }

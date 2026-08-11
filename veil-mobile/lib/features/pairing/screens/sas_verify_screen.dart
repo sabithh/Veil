@@ -46,10 +46,10 @@ class SasVerifyScreen extends StatelessWidget {
             ).animate().fadeIn(),
             const SizedBox(height: 8),
             Text(
-              'Both phones should show the same code below. If they match, the connection is genuine. If they don\'t, someone may have tampered with the QR code — reject and try again.',
+              'For offline pairing, BOTH phones must scan each other\'s QR codes. If the other phone doesn\'t show a code yet, have them scan your QR code too.\n\nOnce both phones show the code below, verify they match.',
               style: VeilTypography.bodyMedium,
             ).animate(delay: 100.ms).fadeIn(),
-            const SizedBox(height: 48),
+            const SizedBox(height: 32),
 
             // ─── The SAS itself ───────────────────────────────────────────
             Center(

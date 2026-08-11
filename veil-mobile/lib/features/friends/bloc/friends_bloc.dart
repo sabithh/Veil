@@ -1,10 +1,12 @@
 // Veil Friends BLoC
 
+import 'dart:developer' as developer;
 import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:dio/dio.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestException;
 import '../repository/friends_repository.dart';
+import '../../../core/storage/local_db.dart';
 
 // ─── Events ────────────────────────────────────────────────────────────────────
 
@@ -58,8 +60,9 @@ class FriendsLoaded extends FriendsState {
 class FriendsSearchResults extends FriendsState {
   final List<FriendSearchResult> results;
   final bool isLoading;
-  const FriendsSearchResults({required this.results, this.isLoading = false});
-  @override List<Object?> get props => [results, isLoading];
+  final bool hasError;
+  const FriendsSearchResults({required this.results, this.isLoading = false, this.hasError = false});
+  @override List<Object?> get props => [results, isLoading, hasError];
 }
 
 class FriendsError extends FriendsState {
@@ -78,9 +81,11 @@ class FriendRequestSentState extends FriendsState {
 
 class FriendsBloc extends Bloc<FriendsEvent, FriendsState> {
   final FriendsRepository _repo;
+  final VeilLocalDatabase? _db;
 
-  FriendsBloc({required FriendsRepository repo})
+  FriendsBloc({required FriendsRepository repo, VeilLocalDatabase? db})
       : _repo = repo,
+        _db = db,
         super(const FriendsInitial()) {
     on<FriendsLoadRequested>(_onLoad);
     on<FriendsSearchRequested>(_onSearch);
@@ -100,6 +105,8 @@ class FriendsBloc extends Bloc<FriendsEvent, FriendsState> {
     }
     try {
       await _repo.deleteFriend(event.pairId);
+      // Remove the local DB entry so a future re-add doesn't load a stale key.
+      await _db?.deleteFriend(event.friendId);
       // Refresh from server to confirm and pick up any RLS-rejected delete.
       add(const FriendsLoadRequested());
     } on PostgrestException catch (e) {
@@ -116,7 +123,8 @@ class FriendsBloc extends Bloc<FriendsEvent, FriendsState> {
     try {
       final friends  = await _repo.listFriends();
       final pending  = await _repo.listPendingRequests();
-      emit(FriendsLoaded(friends: friends, pendingRequests: pending));
+      final merged   = await _mergeLocalFriends(friends);
+      emit(FriendsLoaded(friends: merged, pendingRequests: pending));
     } on PostgrestException catch (e) {
       emit(FriendsError(_extractSupabaseError(e)));
     } on DioException catch (e) {
@@ -124,6 +132,37 @@ class FriendsBloc extends Bloc<FriendsEvent, FriendsState> {
     } catch (e) {
       emit(FriendsError(_extractGenericError(e)));
     }
+  }
+
+  Future<List<FriendListItem>> _mergeLocalFriends(
+    List<FriendListItem> remote,
+  ) async {
+    final db = _db;
+    if (db == null) return remote;
+    final local = await db.getAllFriends();
+    if (local.isEmpty) return remote;
+
+    final byFriendId = <String, FriendListItem>{
+      for (final f in remote) f.friendId: f,
+    };
+
+    for (final stored in local) {
+      byFriendId.putIfAbsent(
+        stored.friendId,
+        () => FriendListItem(
+          pairId: stored.id,
+          friendId: stored.friendId,
+          friendUsername: stored.friendUsername,
+          friendPublicKey: stored.friendPublicKey,
+          friendX25519PublicKey: null,
+          pairedAt: stored.pairedAt,
+        ),
+      );
+    }
+
+    final merged = byFriendId.values.toList();
+    merged.sort((a, b) => b.pairedAt.compareTo(a.pairedAt));
+    return merged;
   }
 
   Future<void> _onSearch(FriendsSearchRequested event, Emitter<FriendsState> emit) async {
@@ -135,8 +174,9 @@ class FriendsBloc extends Bloc<FriendsEvent, FriendsState> {
     try {
       final results = await _repo.searchUsers(event.query);
       emit(FriendsSearchResults(results: results));
-    } catch (_) {
-      emit(const FriendsSearchResults(results: []));
+    } catch (e, st) {
+      developer.log('User search failed', name: 'FriendsBloc', error: e, stackTrace: st);
+      emit(const FriendsSearchResults(results: [], hasError: true));
     }
   }
 
@@ -161,6 +201,8 @@ class FriendsBloc extends Bloc<FriendsEvent, FriendsState> {
       emit(FriendsError(_extractSupabaseError(e)));
     } on DioException catch (e) {
       emit(FriendsError(_extractError(e)));
+    } catch (e) {
+      emit(FriendsError(_extractGenericError(e)));
     }
   }
 

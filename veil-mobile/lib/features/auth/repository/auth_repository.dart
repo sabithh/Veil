@@ -1,22 +1,13 @@
 // Veil Auth Repository
 // Handles registration, login, and session management.
 
+import 'dart:async';
 import 'dart:developer' as developer;
-import 'package:google_sign_in/google_sign_in.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../core/constants/app_constants.dart';
 import '../../../core/crypto/key_manager.dart';
 import '../../../core/storage/secure_storage.dart';
 
-const _googleWebClientId = String.fromEnvironment(
-  'GOOGLE_WEB_CLIENT_ID',
-  defaultValue: '',
-);
-
-const _emailRedirectTo = String.fromEnvironment(
-  'SUPABASE_EMAIL_REDIRECT_TO',
-  defaultValue: 'veil://login-callback',
-);
 
 class AuthRepository {
   final SupabaseClient _supabase;
@@ -33,102 +24,105 @@ class AuthRepository {
 
   // ─── Register ─────────────────────────────────────────────────────────────────
 
-  Future<AuthResult> register(String username, String email, String password) async {
+  Future<AuthResult> register(
+      String username, String email, String password) async {
     // Generate keypair FIRST — private key never leaves device
     final publicKey = await _keyManager.generateAndStoreKeypair();
 
     final normalizedEmail = _normalizeEmail(email);
-    final emailRedirectTo = _normalizeEmailRedirectTo();
 
-    // If the account already exists and credentials are correct,
-    // sign in directly to avoid repeated sign-up email sends.
+    // Store username before signUp so getStoredSession() can create the profile
+    // with the correct username after the user taps the confirmation link.
+    await _secureStorage.write(AppConstants.usernameStorageKey, username);
+
+    // If the account already exists and credentials are correct, sign in
+    // directly to avoid sending another confirmation email.
+    // IMPORTANT: only upsert the profile if the stored username matches what
+    // the user typed — never silently rename an existing account.
     try {
       final existingAuth = await _supabase.auth.signInWithPassword(
         email: normalizedEmail,
         password: password,
       );
 
-      if (existingAuth.user != null && existingAuth.session != null) {
+      final existingUser = existingAuth.user;
+      final existingSession = existingAuth.session;
+      if (existingUser != null && existingSession != null) {
+        // Read the existing profile username before overwriting.
+        final existingProfile = await _supabase
+            .from('profiles')
+            .select('username')
+            .eq('id', existingUser.id)
+            .maybeSingle();
+        final existingUsername = existingProfile?['username'] as String?;
+        // Only update the profile username if no username is set yet,
+        // preserving the account owner's chosen name on re-registration.
+        final effectiveUsername =
+            (existingUsername != null && existingUsername.trim().isNotEmpty)
+                ? existingUsername
+                : username;
         await _ensureProfile(
-          userId: existingAuth.user!.id,
-          username: username,
+          userId: existingUser.id,
+          username: effectiveUsername,
           publicKey: publicKey,
         );
-
-        await _persistSession(existingAuth.user!.id, username, publicKey);
-
+        await _persistSession(existingUser.id, effectiveUsername, publicKey);
         return AuthResult(
-          userId: existingAuth.user!.id,
-          username: username,
+          userId: existingUser.id,
+          username: effectiveUsername,
           publicKey: publicKey,
-          token: existingAuth.session!.accessToken,
+          token: existingSession.accessToken,
         );
       }
     } on AuthException catch (e) {
       final message = e.message.toLowerCase();
       final code = e.code ?? '';
-
-      final canAttemptSignUp =
-          message.contains('invalid login credentials') ||
+      final canAttemptSignUp = message.contains('invalid login credentials') ||
           message.contains('user not found') ||
           code == 'invalid_credentials' ||
           code == 'user_not_found';
-
-      if (canAttemptSignUp) {
-        // Continue to sign-up path for new accounts.
-      } else {
-        // Existing account states (like email_not_confirmed) should not trigger
-        // another sign-up email attempt.
-        rethrow;
-      }
+      if (!canAttemptSignUp) rethrow;
     }
 
     final authResponse = await _supabase.auth.signUp(
       email: normalizedEmail,
       password: password,
-      emailRedirectTo: emailRedirectTo,
+      // No emailRedirectTo → Supabase sends a 6-digit OTP code.
     );
 
-    if (authResponse.user == null) {
-      throw Exception('Registration failed.');
-    }
+    final signedUpUser = authResponse.user;
+    if (signedUpUser == null) throw Exception('Registration failed.');
 
-    // With email confirmation enabled, Supabase may not return a session yet.
-    // In that case user should verify email, then sign in.
-    if (authResponse.session == null) {
-      throw Exception(
-        'Account created. Check your email to confirm your account, then sign in.',
+    // Email confirmation disabled in Supabase — session is immediate.
+    if (authResponse.session != null) {
+      await _ensureProfile(
+          userId: signedUpUser.id, username: username, publicKey: publicKey);
+      await _persistSession(signedUpUser.id, username, publicKey);
+      return AuthResult(
+        userId: signedUpUser.id,
+        username: username,
+        publicKey: publicKey,
+        token: authResponse.session!.accessToken,
       );
     }
 
-    await _ensureProfile(
-      userId: authResponse.user!.id,
-      username: username,
-      publicKey: publicKey,
-    );
-
-    final token = authResponse.session!.accessToken;
-    await _persistSession(authResponse.user!.id, username, publicKey);
-
-    return AuthResult(
-      userId: authResponse.user!.id,
-      username: username,
-      publicKey: publicKey,
-      token: token,
-    );
+    // Email confirmation required → OTP was sent; show the OTP screen.
+    throw AuthOtpPendingSignal(email: normalizedEmail);
   }
 
   // ─── Login ────────────────────────────────────────────────────────────────────
 
   Future<AuthResult> login(String identifier, String password) async {
-    final email = _identifierToEmail(identifier);
+    final email = await _identifierToEmail(identifier);
 
     final authResponse = await _supabase.auth.signInWithPassword(
       email: email,
       password: password,
     );
 
-    if (authResponse.user == null) {
+    final signedInUser = authResponse.user;
+    final signedInSession = authResponse.session;
+    if (signedInUser == null || signedInSession == null) {
       throw Exception('Login failed.');
     }
 
@@ -136,10 +130,10 @@ class AuthRepository {
     final profile = await _supabase
         .from('profiles')
         .select()
-        .eq('id', authResponse.user!.id)
+        .eq('id', signedInUser.id)
         .maybeSingle();
 
-    final token = authResponse.session!.accessToken;
+    final token = signedInSession.accessToken;
     var username = _emailToUsername(email);
     // Local keypair is authoritative — private key never leaves the device.
     // Always derive publicKey from the local keypair so signing and the DB stay in sync.
@@ -147,7 +141,7 @@ class AuthRepository {
 
     if (profile == null) {
       await _ensureProfile(
-        userId: authResponse.user!.id,
+        userId: signedInUser.id,
         username: username,
         publicKey: publicKey,
       );
@@ -156,28 +150,42 @@ class AuthRepository {
       if (profileUsername != null && profileUsername.trim().isNotEmpty) {
         username = profileUsername;
       }
-      // Sync local key to DB if they diverge (e.g. reinstall, new device).
+      // Sync local keys to DB if they diverge (e.g. reinstall, new device).
       // Friends fetch our public key from DB, so it must match the local keypair.
       // Best-effort: requires the "own profile update" RLS policy; skip if absent.
       final profilePublicKey = profile['public_key'] as String?;
-      if (profilePublicKey != publicKey) {
+      final profileX25519Key = profile['x25519_public_key'] as String?;
+      final localX25519Key = await _keyManager.getOrGenerateX25519PublicKey();
+      if (profilePublicKey != publicKey || profileX25519Key != localX25519Key) {
         try {
           await _ensureProfile(
-            userId: authResponse.user!.id,
+            userId: signedInUser.id,
             username: username,
             publicKey: publicKey,
           );
-        } catch (_) {
+        } catch (e, st) {
           // RLS policy missing or network error — login still succeeds.
-          // Apply the updated rls.sql to Supabase to enable key syncing.
+          // Log prominently: a key mismatch means friends will fail to decrypt
+          // our messages until the next login that successfully syncs.
+          developer.log(
+            'WARNING: Public key sync failed during login. Friends may fail '
+            'to decrypt your messages until keys are re-synced. '
+            'Apply the latest rls.sql to Supabase to enable key syncing.',
+            name: 'AuthRepository',
+            error: e,
+            stackTrace: st,
+          );
         }
       }
     }
 
-    await _persistSession(authResponse.user!.id, username, publicKey);
+    await _persistSession(signedInUser.id, username, publicKey);
+
+    // Clean up any FCM token deletion that failed during a previous offline logout.
+    unawaited(cleanupPendingFcmDelete());
 
     return AuthResult(
-      userId: authResponse.user!.id,
+      userId: signedInUser.id,
       username: username,
       publicKey: publicKey,
       token: token,
@@ -204,7 +212,8 @@ class AuthRepository {
     // Don't burn quota on every foreground if we're nowhere near expiry.
     final expiresAt = session.expiresAt;
     if (expiresAt != null) {
-      final remaining = expiresAt - DateTime.now().millisecondsSinceEpoch ~/ 1000;
+      final remaining =
+          expiresAt - DateTime.now().millisecondsSinceEpoch ~/ 1000;
       // Refresh when within 10 minutes of expiry.
       if (remaining > 600) return true;
     }
@@ -221,7 +230,8 @@ class AuthRepository {
       // foreground or API call will retry.
       developer.log(
         'Session refresh transient failure (keeping cache)',
-        name: 'AuthRepository', error: e,
+        name: 'AuthRepository',
+        error: e,
       );
       return false;
     }
@@ -235,16 +245,70 @@ class AuthRepository {
       return null;
     }
 
-    final userId = await _secureStorage.read(AppConstants.userIdStorageKey);
-    final username = await _secureStorage.read(AppConstants.usernameStorageKey);
-    final pubKey = await _secureStorage.read(AppConstants.publicKeyStorageKey);
+    final storedUserId =
+        await _secureStorage.read(AppConstants.userIdStorageKey);
+    final storedUsername =
+        await _secureStorage.read(AppConstants.usernameStorageKey);
+    final storedPubKey =
+        await _secureStorage.read(AppConstants.publicKeyStorageKey);
+    String? username = storedUsername;
+    String? pubKey = storedPubKey;
 
-    if (userId == null || username == null || pubKey == null) {
-      return null;
+    // Rebuild missing cache fields from authoritative sources so a partially
+    // cleared secure storage does not force an unnecessary sign-out.
+    if (username == null || username.isEmpty) {
+      try {
+        final profile = await _supabase
+            .from('profiles')
+            .select('username')
+            .eq('id', user.id)
+            .maybeSingle();
+        final profileUsername = profile?['username'] as String?;
+        if (profileUsername != null && profileUsername.trim().isNotEmpty) {
+          username = profileUsername;
+        }
+      } catch (e, st) {
+        developer.log(
+          'Failed to recover username from profile',
+          name: 'AuthRepository',
+          error: e,
+          stackTrace: st,
+        );
+      }
+      username ??= _emailToUsername(user.email ?? user.id);
     }
 
+    pubKey ??= await _keyManager.getOrGeneratePublicKey();
+
+    final needsCacheRepair = storedUserId != user.id ||
+        storedUsername == null ||
+        storedPubKey == null;
+    if (needsCacheRepair || username.isEmpty) {
+      await _persistSession(user.id, username, pubKey);
+    }
+
+    // Best-effort: keep x25519_public_key in Supabase current on every startup.
+    // Users who have a stored session never go through login(), so without this
+    // call their x25519 key may be absent from the DB, causing key-derivation
+    // asymmetry with friends who do go through login() (silent decrypt failures).
+    // Any failure is logged at WARNING level — key sync failures are not fatal
+    // but they will cause E2E decryption issues for friends until resolved.
+    unawaited(_ensureProfile(
+      userId: user.id,
+      username: username,
+      publicKey: pubKey,
+    ).catchError((Object e, StackTrace st) {
+      developer.log(
+        'WARNING: Startup key sync failed — friends may fail to decrypt messages '
+        'until this device successfully connects and re-syncs keys.',
+        name: 'AuthRepository',
+        error: e,
+        stackTrace: st,
+      );
+    }));
+
     return AuthResult(
-      userId: userId,
+      userId: user.id,
       username: username,
       publicKey: pubKey,
       token: session.accessToken,
@@ -253,95 +317,177 @@ class AuthRepository {
 
   // ─── Google Sign-In ───────────────────────────────────────────────────────────
 
+  /// Opens the system browser for Google OAuth via Supabase.
+  /// Returns null immediately — the session is delivered asynchronously via
+  /// the deep link handler in VeilApp, which fires AuthCheckRequested.
   Future<AuthResult?> googleSignIn() async {
-    final googleUser = await GoogleSignIn(
-      serverClientId: _googleWebClientId.isEmpty ? null : _googleWebClientId,
-    ).signIn();
+    await _supabase.auth.signInWithOAuth(
+      OAuthProvider.google,
+      redirectTo: 'veil://login-callback',
+    );
+    return null;
+  }
 
-    if (googleUser == null) return null; // user cancelled
+  // ─── Forgot Password (OTP) ────────────────────────────────────────────────────
 
-    final googleAuth = await googleUser.authentication;
-    final idToken = googleAuth.idToken;
-    if (idToken == null) throw Exception('Google sign-in failed: no ID token.');
+  /// Sends a 6-digit OTP for password recovery.
+  /// [identifier] may be an email address or a username — both are resolved.
+  Future<void> forgotPassword(String identifier) async {
+    final email = await _identifierToEmail(identifier.trim());
+    await _supabase.auth.resetPasswordForEmail(email);
+  }
 
-    final authResponse = await _supabase.auth.signInWithIdToken(
-      provider: OAuthProvider.google,
-      idToken: idToken,
-      accessToken: googleAuth.accessToken,
+  // ─── Verify OTP ──────────────────────────────────────────────────────────────
+
+  /// Verifies a 6-digit OTP.
+  ///
+  /// [otpType] must be `'signup'` or `'recovery'`.
+  /// - For signup: the session is established and [AuthResult] is returned.
+  /// - For recovery: the session is established so [updatePasswordAfterReset]
+  ///   can be called immediately after; returns null.
+  Future<AuthResult?> verifyOtp({
+    required String email,
+    required String token,
+    required String otpType,
+  }) async {
+    final type = otpType == 'signup' ? OtpType.signup : OtpType.recovery;
+
+    final response = await _supabase.auth.verifyOTP(
+      email: email,
+      token: token,
+      type: type,
     );
 
-    if (authResponse.user == null) throw Exception('Google sign-in failed.');
+    if (response.user == null) {
+      throw Exception('OTP verification failed.');
+    }
+
+    if (otpType == 'recovery') {
+      // Session is now live; caller should prompt for a new password.
+      return null;
+    }
+
+    // ── signup path ──
+    final publicKey = await _keyManager.getOrGeneratePublicKey();
+
+    final profile = await _supabase
+        .from('profiles')
+        .select()
+        .eq('id', response.user!.id)
+        .maybeSingle();
+
+    // Prefer the username stored during register() → OTP screen → verify flow.
+    // Fall back to profile DB value, then email-derived name as last resort.
+    final storedUsername = await _secureStorage.read(AppConstants.usernameStorageKey);
+    var username = (storedUsername != null && storedUsername.trim().isNotEmpty)
+        ? storedUsername
+        : _emailToUsername(email);
+    if (profile != null) {
+      final profileUsername = profile['username'] as String?;
+      if (profileUsername != null && profileUsername.trim().isNotEmpty) {
+        username = profileUsername;
+      }
+    } else {
+      await _ensureProfile(
+        userId: response.user!.id,
+        username: username,
+        publicKey: publicKey,
+      );
+    }
+
+    await _persistSession(response.user!.id, username, publicKey);
+
+    final accessToken = response.session?.accessToken ??
+        _supabase.auth.currentSession?.accessToken;
+    if (accessToken == null || accessToken.isEmpty) {
+      throw Exception('OTP verified but no active session was created.');
+    }
+
+    return AuthResult(
+      userId: response.user!.id,
+      username: username,
+      publicKey: publicKey,
+      token: accessToken,
+    );
+  }
+
+  // ─── Update Password After Reset ─────────────────────────────────────────────
+
+  /// Updates the signed-in user's password after a successful recovery OTP.
+  /// Must be called when a valid session is already active (i.e. after [verifyOtp]
+  /// with type `'recovery'`).
+  Future<AuthResult> updatePasswordAfterReset(String newPassword) async {
+    final response = await _supabase.auth.updateUser(
+      UserAttributes(password: newPassword),
+    );
+
+    if (response.user == null) {
+      throw Exception('Password update failed.');
+    }
 
     final publicKey = await _keyManager.getOrGeneratePublicKey();
 
     final profile = await _supabase
         .from('profiles')
         .select()
-        .eq('id', authResponse.user!.id)
+        .eq('id', response.user!.id)
         .maybeSingle();
 
-    var username = googleUser.displayName?.replaceAll(' ', '').toLowerCase()
-        ?? googleUser.email.split('@').first;
-
-    if (profile == null) {
-      await _ensureProfile(
-        userId: authResponse.user!.id,
-        username: username,
-        publicKey: publicKey,
-      );
-    } else {
+    var username = _emailToUsername(response.user!.email ?? '');
+    if (profile != null) {
       final profileUsername = profile['username'] as String?;
       if (profileUsername != null && profileUsername.trim().isNotEmpty) {
         username = profileUsername;
       }
     }
 
-    await _persistSession(authResponse.user!.id, username, publicKey);
+    final session = _supabase.auth.currentSession;
+    if (session == null) {
+      throw Exception('No active session after password update.');
+    }
+
+    await _persistSession(response.user!.id, username, publicKey);
 
     return AuthResult(
-      userId: authResponse.user!.id,
+      userId: response.user!.id,
       username: username,
       publicKey: publicKey,
-      token: authResponse.session!.accessToken,
+      token: session.accessToken,
     );
-  }
-
-  // ─── Forgot Password ──────────────────────────────────────────────────────────
-
-  Future<void> forgotPassword(String email) async {
-    final normalizedEmail = _normalizeEmail(email);
-    await _supabase.auth.resetPasswordForEmail(
-      normalizedEmail,
-      redirectTo: _normalizeEmailRedirectTo(),
-    );
-  }
-
-  // ─── Change Username ──────────────────────────────────────────────────────────
-
-  Future<void> changeUsername(String newUsername) async {
-    final user = _supabase.auth.currentUser;
-    if (user == null) throw Exception('Not authenticated.');
-    await _supabase.from('profiles').update({'username': newUsername}).eq('id', user.id);
-    await _secureStorage.write(AppConstants.usernameStorageKey, newUsername);
   }
 
   // ─── Change Password (email-based reset) ─────────────────────────────────────
 
-  /// Sends a password reset email to the currently signed-in user's address.
-  /// The user must click the link in that email to set a new password.
-  Future<String> sendPasswordResetToCurrentUser() async {
-    final email = _supabase.auth.currentUser?.email;
-    if (email == null || email.isEmpty) {
-      throw Exception('No email address found for this account.');
-    }
-    await _supabase.auth.resetPasswordForEmail(
-      email,
-      redirectTo: _normalizeEmailRedirectTo(),
-    );
-    return email;
+  /// Gets the currently signed-in user's email address.
+  String? getCurrentUserEmail() {
+    return _supabase.auth.currentUser?.email;
   }
 
   Future<void> logout() async {
+    // Remove FCM token so notifications are no longer routed to this device
+    // after the user signs out. If offline, flag it for cleanup on next login.
+    try {
+      final uid = _supabase.auth.currentUser?.id;
+      if (uid != null) {
+        await _supabase.from('fcm_tokens').delete().eq('user_id', uid);
+        // Clear any pending retry flag since we just succeeded.
+        await _secureStorage.delete(AppConstants.pendingFcmDeleteKey);
+      }
+    } catch (e) {
+      // Offline or network error — mark for cleanup on next successful login
+      // so the device token doesn't keep receiving notifications after logout.
+      developer.log(
+        'FCM token delete failed (offline?) — flagged for retry on next login',
+        name: 'AuthRepository',
+        error: e,
+      );
+      try {
+        final uid = _supabase.auth.currentUser?.id;
+        if (uid != null) {
+          await _secureStorage.write(AppConstants.pendingFcmDeleteKey, uid);
+        }
+      } catch (_) {}
+    }
     await _supabase.auth.signOut();
     await _secureStorage.delete(AppConstants.jwtStorageKey);
     await _secureStorage.delete(AppConstants.userIdStorageKey);
@@ -352,15 +498,58 @@ class AuthRepository {
     // pairing (their stored friendPublicKey no longer matches our new key).
   }
 
-  Future<void> _persistSession(String userId, String username, String publicKey) async {
+  /// Called at the start of a new authenticated session to clean up any
+  /// FCM token deletion that failed during a previous offline logout.
+  Future<void> cleanupPendingFcmDelete() async {
+    try {
+      final pendingUid = await _secureStorage.read(AppConstants.pendingFcmDeleteKey);
+      if (pendingUid == null) return;
+      // Safety: only delete tokens belonging to the currently signed-in user.
+      // On a shared device a different person may have signed in since the
+      // failed logout, and we must not delete their FCM registration.
+      final currentUid = _supabase.auth.currentUser?.id;
+      if (currentUid == null || currentUid != pendingUid) {
+        // Clear the pending flag regardless — it no longer applies.
+        await _secureStorage.delete(AppConstants.pendingFcmDeleteKey);
+        return;
+      }
+      await _supabase.from('fcm_tokens').delete().eq('user_id', pendingUid);
+      await _secureStorage.delete(AppConstants.pendingFcmDeleteKey);
+      developer.log('Cleaned up pending FCM token deletion for $pendingUid', name: 'AuthRepository');
+    } catch (e) {
+      // Still offline — will retry on next login.
+      developer.log('Pending FCM token cleanup failed, will retry later', name: 'AuthRepository', error: e);
+    }
+  }
+
+  /// Permanently deletes the account and all associated local data.
+  ///
+  /// Requires the `delete_my_account` PostgreSQL function to be deployed on
+  /// Supabase (SECURITY DEFINER, deletes the row from auth.users for the
+  /// calling user). Profile data is deleted via RLS before signing out.
+  Future<void> deleteAccount() async {
+    final user = _supabase.auth.currentUser;
+    if (user == null) throw Exception('Not authenticated.');
+
+    // Remove profile row first (covered by RLS: own row only).
+    await _supabase.from('profiles').delete().eq('id', user.id);
+
+    // Delete the auth user via a server-side SECURITY DEFINER RPC.
+    // SQL: create or replace function delete_my_account()
+    //      returns void language plpgsql security definer as $$
+    //      begin delete from auth.users where id = auth.uid(); end $$;
+    await _supabase.rpc('delete_my_account');
+
+    // Wipe all local state, including the keypair, since the identity is gone.
+    await _supabase.auth.signOut();
+    await _secureStorage.deleteAll();
+  }
+
+  Future<void> _persistSession(
+      String userId, String username, String publicKey) async {
     await _secureStorage.write(AppConstants.userIdStorageKey, userId);
     await _secureStorage.write(AppConstants.usernameStorageKey, username);
     await _secureStorage.write(AppConstants.publicKeyStorageKey, publicKey);
-  }
-
-  String _usernameToEmail(String username) {
-    final normalized = username.trim().toLowerCase();
-    return '$normalized@veil.app';
   }
 
   String _normalizeEmail(String email) {
@@ -372,10 +561,30 @@ class AuthRepository {
     return normalized;
   }
 
-  String _identifierToEmail(String identifier) {
+  Future<String> _identifierToEmail(String identifier) async {
     final normalized = identifier.trim().toLowerCase();
     if (normalized.contains('@')) return normalized;
-    return _usernameToEmail(normalized);
+
+    // Look up the real email for this username via a server-side RPC so we can
+    // pass the correct email to signInWithPassword (Supabase auth uses email).
+    try {
+      final result = await _supabase.rpc(
+        'get_email_by_username',
+        params: {'p_username': normalized},
+      );
+      if (result is String && result.contains('@')) return result;
+    } catch (e, st) {
+      developer.log(
+        'Username email lookup failed',
+        name: 'AuthRepository',
+        error: e,
+        stackTrace: st,
+      );
+    }
+
+    // Use a generic error to avoid confirming whether a username exists
+    // (username enumeration defence).
+    throw Exception('Incorrect username or password.');
   }
 
   String _emailToUsername(String email) {
@@ -384,26 +593,34 @@ class AuthRepository {
     return email.substring(0, at);
   }
 
-  String? _normalizeEmailRedirectTo() {
-    final value = _emailRedirectTo.trim();
-    if (value.isEmpty) return null;
-
-    final uri = Uri.tryParse(value);
-    if (uri == null || !uri.hasScheme) return null;
-
-    return value;
-  }
 
   Future<void> _ensureProfile({
     required String userId,
     required String username,
     required String publicKey,
   }) async {
+    final x25519PublicKey = await _keyManager.getOrGenerateX25519PublicKey();
     await _supabase.from('profiles').upsert({
       'id': userId,
       'username': username,
       'public_key': publicKey,
+      'x25519_public_key': x25519PublicKey,
     });
+  }
+
+  Future<AuthResult> updateUsername(String newUsername) async {
+    final user = _supabase.auth.currentUser;
+    if (user == null) throw Exception('Not authenticated');
+    final pubKey = await _keyManager.getPublicKey();
+    await _supabase.from('profiles').update({'username': newUsername}).eq('id', user.id);
+    await _persistSession(user.id, newUsername, pubKey);
+    final session = _supabase.auth.currentSession;
+    return AuthResult(
+      userId: user.id,
+      username: newUsername,
+      publicKey: pubKey,
+      token: session?.accessToken ?? '',
+    );
   }
 }
 
@@ -422,10 +639,20 @@ class AuthResult {
     required this.token,
   });
 
-  factory AuthResult.fromJson(Map<String, dynamic> json, String token) => AuthResult(
-    userId:    json['id']         as String,
-    username:  json['username']   as String,
-    publicKey: json['public_key'] as String,
-    token:     token,
-  );
+  factory AuthResult.fromJson(Map<String, dynamic> json, String token) =>
+      AuthResult(
+        userId: json['id'] as String,
+        username: json['username'] as String,
+        publicKey: json['public_key'] as String,
+        token: token,
+      );
+}
+
+// ─── Internal Signals ─────────────────────────────────────────────────────────
+
+/// Thrown by [AuthRepository.register] when Supabase requires OTP confirmation
+/// before issuing a session. The BLoC catches this and emits [AuthOtpPending].
+class AuthOtpPendingSignal implements Exception {
+  final String email;
+  const AuthOtpPendingSignal({required this.email});
 }

@@ -50,16 +50,18 @@ class SdrVeilRadio implements VeilRadioInterface {
 
   double _activeFrequency;
   double _signalStrengthDbm = -95.0; // before we hear anything
-  bool   _isConnected       = false;
+  bool _isConnected = false;
 
-  UsbPort?                          _port;
-  StreamSubscription<Uint8List>?    _byteSub;
-  StreamSubscription<UsbEvent>?     _usbEventSub;
-  final _packets = StreamController<RadioPacket>.broadcast();
+  UsbPort? _port;
+  StreamSubscription<Uint8List>? _byteSub;
+  StreamSubscription<UsbEvent>? _usbEventSub;
+  StreamController<RadioPacket> _packets = StreamController<RadioPacket>.broadcast();
   // Line buffer: serial is a stream, so we accumulate bytes and split on '\n'
   // to recover JSON frames. UART noise / partial frames stay buffered until
   // either the next newline arrives or we drop them on close.
   final _rxBuffer = StringBuffer();
+  Future<void> _initializeQueue = Future.value();
+  bool _isInitialized = false;
 
   // Latest scan result, populated by scan replies from firmware.
   final Map<double, double> _scanCache = {};
@@ -73,16 +75,29 @@ class SdrVeilRadio implements VeilRadioInterface {
 
   @override
   Future<void> initialize() async {
-    await _openPort();
-    // React to hot-plug — user yanks the cable, we tear down; replug, we
-    // reconnect automatically without restarting the app.
-    _usbEventSub = UsbSerial.usbEventStream?.listen((evt) async {
-      if (evt.event == UsbEvent.ACTION_USB_ATTACHED && _port == null) {
-        await _openPort();
-      } else if (evt.event == UsbEvent.ACTION_USB_DETACHED) {
-        await _closePort();
+    final task = _initializeQueue.then((_) async {
+      if (_isInitialized) return;
+      if (_packets.isClosed) {
+        _packets = StreamController<RadioPacket>.broadcast();
       }
+      await _openPort();
+      // React to hot-plug — user yanks the cable, we tear down; replug, we
+      // reconnect automatically without restarting the app.
+      await _usbEventSub?.cancel();
+      _usbEventSub = UsbSerial.usbEventStream?.listen((evt) async {
+        if (evt.event == UsbEvent.ACTION_USB_ATTACHED && _port == null) {
+          await _openPort();
+        } else if (evt.event == UsbEvent.ACTION_USB_DETACHED) {
+          await _closePort();
+        }
+      });
+      _isInitialized = true;
     });
+
+    _initializeQueue = task.catchError((e, st) {
+      developer.log('Initialization queue failed', name: 'SdrVeilRadio', error: e, stackTrace: st);
+    });
+    await task;
   }
 
   Future<void> _openPort() async {
@@ -127,7 +142,7 @@ class SdrVeilRadio implements VeilRadioInterface {
   void _onSerialBytes(Uint8List bytes) {
     _rxBuffer.write(utf8.decode(bytes, allowMalformed: true));
     while (true) {
-      final s   = _rxBuffer.toString();
+      final s = _rxBuffer.toString();
       final eol = s.indexOf('\n');
       if (eol < 0) return;
       final line = s.substring(0, eol);
@@ -146,7 +161,16 @@ class SdrVeilRadio implements VeilRadioInterface {
     final p = _port;
     _port = null;
     if (p != null) {
-      try { await p.close(); } catch (_) {}
+      try {
+        await p.close();
+      } catch (e, st) {
+        developer.log(
+          'Failed to close SDR serial port',
+          name: 'SdrVeilRadio',
+          error: e,
+          stackTrace: st,
+        );
+      }
     }
   }
 
@@ -157,7 +181,13 @@ class SdrVeilRadio implements VeilRadioInterface {
     final List<UsbDevice> devices;
     try {
       devices = await UsbSerial.listDevices();
-    } catch (_) {
+    } catch (e, st) {
+      developer.log(
+        'Failed to list USB devices',
+        name: 'SdrVeilRadio',
+        error: e,
+        stackTrace: st,
+      );
       return null;
     }
     if (devices.isEmpty) return null;
@@ -179,7 +209,13 @@ class SdrVeilRadio implements VeilRadioInterface {
       final decoded = jsonDecode(trimmed);
       if (decoded is! Map<String, dynamic>) return;
       json = decoded;
-    } catch (_) {
+    } catch (e, st) {
+      developer.log(
+        'SDR line parse failed (likely MCU boot logs or debug print)',
+        name: 'SdrVeilRadio',
+        error: e,
+        stackTrace: st,
+      );
       // MCU boot logs, debug prints, partial frames — drop.
       return;
     }
@@ -192,7 +228,7 @@ class SdrVeilRadio implements VeilRadioInterface {
         if (v != null) _signalStrengthDbm = v;
       case 'scan':
         final f = (json['freq'] as num?)?.toDouble();
-        final q = (json['q']    as num?)?.toDouble();
+        final q = (json['q'] as num?)?.toDouble();
         if (f != null && q != null) _scanCache[f] = q;
       case 'ready':
         _isConnected = true;
@@ -205,16 +241,16 @@ class SdrVeilRadio implements VeilRadioInterface {
     final dataB64 = json['data'] as String?;
     if (dataB64 == null) return;
     try {
-      final packetJson =
-          jsonDecode(utf8.decode(base64Decode(dataB64))) as Map<String, dynamic>;
+      final packetJson = jsonDecode(utf8.decode(base64Decode(dataB64)))
+          as Map<String, dynamic>;
       final packet = RadioPacket.fromJson(packetJson);
       _packets.add(packet);
       _isConnected = true;
       final rssi = (json['rssi'] as num?)?.toDouble();
       if (rssi != null) _signalStrengthDbm = rssi;
     } catch (e, st) {
-      developer.log('Bad LoRa frame', name: 'SdrVeilRadio',
-          error: e, stackTrace: st);
+      developer.log('Bad LoRa frame',
+          name: 'SdrVeilRadio', error: e, stackTrace: st);
     }
   }
 
@@ -224,7 +260,7 @@ class SdrVeilRadio implements VeilRadioInterface {
   Future<void> transmit(RadioPacket packet) async {
     final dataB64 = base64Encode(utf8.encode(jsonEncode(packet.toJson())));
     await _sendCommand({
-      'cmd':  'tx',
+      'cmd': 'tx',
       'data': dataB64,
     });
   }
@@ -302,6 +338,9 @@ class SdrVeilRadio implements VeilRadioInterface {
   @override
   bool get isConnected => _isConnected && _port != null;
 
+  @override
+  bool get hasLoraBacking => true;
+
   // ─── Dispose ───────────────────────────────────────────────────────────────
 
   @override
@@ -310,5 +349,8 @@ class SdrVeilRadio implements VeilRadioInterface {
     _usbEventSub = null;
     await _closePort();
     await _packets.close();
+    // Create a new controller for potential re-initialization
+    _packets = StreamController<RadioPacket>.broadcast();
+    _isInitialized = false;
   }
 }

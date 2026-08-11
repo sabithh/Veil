@@ -10,7 +10,10 @@ class QrScanScreen extends StatefulWidget {
 }
 
 class _QrScanScreenState extends State<QrScanScreen> {
-  final MobileScannerController _controller = MobileScannerController();
+  final MobileScannerController _controller = MobileScannerController(
+    formats: const [BarcodeFormat.qrCode],
+    detectionSpeed: DetectionSpeed.noDuplicates,
+  );
   bool _isProcessing = false;
 
   @override
@@ -38,14 +41,14 @@ class _QrScanScreenState extends State<QrScanScreen> {
     try {
       final payload = QrPayload.fromBase64(base64Data);
       
-      // Basic timestamp validity check (e.g., within last 15 minutes)
+      // Reject QR codes older than 5 minutes — same window as the pairing flow.
       final nowTime = DateTime.now().millisecondsSinceEpoch;
-      if (nowTime - payload.timestamp > 15 * 60 * 1000) {
-        throw Exception('QR code has expired');
+      if (nowTime - payload.timestamp > 5 * 60 * 1000) {
+        throw Exception('QR code has expired (over 5 minutes old). Ask your friend to generate a new one.');
       }
 
-      // Stop scanning
-      await _controller.stop();
+      // Stop scanning asynchronously so we don't freeze the UI while popping
+      _controller.stop();
       
       if (!mounted) return;
       // Return the payload back to the previous screen for pairing
@@ -60,6 +63,12 @@ class _QrScanScreenState extends State<QrScanScreen> {
       // Add delay before allowing another scan
       await Future.delayed(const Duration(seconds: 2));
       if (mounted) {
+        setState(() {
+          _isProcessing = false;
+        });
+      }
+    } finally {
+      if (mounted && _isProcessing) {
         setState(() {
           _isProcessing = false;
         });
@@ -108,8 +117,31 @@ class _QrScanScreenState extends State<QrScanScreen> {
           MobileScanner(
             controller: _controller,
             onDetect: _onDetect,
+            errorBuilder: (context, error, child) {
+              return Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24.0),
+                  child: Text(
+                    'Camera failed to open.\n\nCode: ${error.errorCode.name}\n${error.errorDetails?.message ?? ""}\n\nIf you are on an emulator, the camera may not be configured.',
+                    style: const TextStyle(color: Colors.white70, fontSize: 16),
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+              );
+            },
           ),
           _buildOverlay(),
+          // ── Emulator bypass: Manual paste button ──
+          Positioned(
+            bottom: 40,
+            left: 20,
+            right: 20,
+            child: FilledButton.tonalIcon(
+              icon: const Icon(Icons.paste_rounded),
+              label: const Text('Emulator bypass: Paste QR text manually'),
+              onPressed: () => _showManualPasteDialog(context),
+            ),
+          ),
           if (_isProcessing)
             const Center(
               child: CircularProgressIndicator(color: Colors.purpleAccent),
@@ -117,6 +149,37 @@ class _QrScanScreenState extends State<QrScanScreen> {
         ],
       ),
     );
+  }
+
+  Future<void> _showManualPasteDialog(BuildContext context) async {
+    final ctrl = TextEditingController();
+    final result = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Manual QR Entry'),
+        content: TextField(
+          controller: ctrl,
+          decoration: const InputDecoration(
+            hintText: 'Paste the base64 QR payload here...',
+          ),
+          maxLines: 3,
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, ctrl.text.trim()),
+            child: const Text('Simulate Scan'),
+          ),
+        ],
+      ),
+    );
+
+    if (result != null && result.isNotEmpty && mounted) {
+      await _processScannedData(result);
+    }
   }
 
   Widget _buildOverlay() {
@@ -138,7 +201,7 @@ class QrScannerOverlayShape extends ShapeBorder {
   const QrScannerOverlayShape({
     this.borderColor = Colors.red,
     this.borderWidth = 3.0,
-    this.overlayColor = const Color.fromRGBO(0, 0, 0, 80),
+    this.overlayColor = const Color.fromRGBO(0, 0, 0, 0.8),
     this.borderRadius = 0,
     this.borderLength = 40,
     this.cutOutSize = 250,
@@ -202,11 +265,6 @@ class QrScannerOverlayShape extends ShapeBorder {
       ..style = PaintingStyle.stroke
       ..strokeWidth = borderWidth;
 
-    final boxPaint = Paint()
-      ..color = borderColor
-      ..style = PaintingStyle.fill
-      ..blendMode = BlendMode.dstOut;
-
     final cutOutRect = Rect.fromLTWH(
       (width / 2) - (cutOutSize / 2),
       (height / 2) - (cutOutSize / 2),
@@ -214,11 +272,13 @@ class QrScannerOverlayShape extends ShapeBorder {
       cutOutSize,
     );
 
-    canvas.drawRect(rect, backgroundPaint);
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(cutOutRect, Radius.circular(borderRadius)),
-      boxPaint,
-    );
+    // Completely foolproof way to draw a transparent hole without BlendMode bugs
+    final backgroundPath = Path()
+      ..addRect(rect)
+      ..addRRect(RRect.fromRectAndRadius(cutOutRect, Radius.circular(borderRadius)))
+      ..fillType = PathFillType.evenOdd;
+
+    canvas.drawPath(backgroundPath, backgroundPaint);
 
     final path = Path()
       ..moveTo(cutOutRect.left, cutOutRect.top + borderLength)

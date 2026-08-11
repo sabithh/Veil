@@ -2,6 +2,7 @@
 // All radio implementations implement this contract.
 
 import 'dart:async';
+import 'dart:developer' as developer;
 import 'package:usb_serial/usb_serial.dart';
 import '../protocol/packet.dart';
 import 'composite_radio.dart';
@@ -46,6 +47,10 @@ abstract class VeilRadioInterface {
   /// Whether this radio is currently connected (receiving beacons).
   bool get isConnected;
 
+  /// True if any underlying transport is real LoRa hardware.
+  /// Used by the voice pipeline to pick a low-bitrate codec.
+  bool get hasLoraBacking => false;
+
   /// Release all resources.
   Future<void> dispose();
 }
@@ -67,8 +72,9 @@ class VeilRadioFactory {
       // strong signal but we don't gate on them — an unknown bridge chip
       // attached to a real LoRa board should still be picked up.
       return true;
-    } catch (_) {
+    } catch (e, st) {
       // iOS / desktop / plugin not available — no SDR.
+      developer.log('Hardware detection failed or unavailable', name: 'VeilRadioFactory', error: e, stackTrace: st);
       return false;
     }
   }

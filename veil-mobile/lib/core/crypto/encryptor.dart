@@ -4,6 +4,7 @@
 
 import 'dart:typed_data';
 import 'dart:convert';
+import 'dart:isolate';
 import 'dart:math';
 import 'package:cryptography/cryptography.dart';
 
@@ -20,27 +21,28 @@ class VeilEncryptor {
     if (keyBytes.length != 32) {
       throw ArgumentError('AES key must be exactly 32 bytes');
     }
+    return Isolate.run(() async {
+      final aesGcm = AesGcm.with256bits();
+      final secretKey = SecretKey(keyBytes);
+      final nonce     = aesGcm.newNonce();
+      final plainBytes = Uint8List.fromList(utf8.encode(plaintext));
 
-    final secretKey = SecretKey(keyBytes);
-    final nonce     = _aesGcm.newNonce();
-    final plainBytes = Uint8List.fromList(utf8.encode(plaintext));
+      final secretBox = await aesGcm.encrypt(
+        plainBytes,
+        secretKey: secretKey,
+        nonce:     nonce,
+      );
 
-    final secretBox = await _aesGcm.encrypt(
-      plainBytes,
-      secretKey: secretKey,
-      nonce:     nonce,
-    );
+      final packed = Uint8List(
+        secretBox.nonce.length + secretBox.cipherText.length + secretBox.mac.bytes.length,
+      );
+      int offset = 0;
+      packed.setAll(offset, secretBox.nonce);         offset += secretBox.nonce.length;
+      packed.setAll(offset, secretBox.cipherText);    offset += secretBox.cipherText.length;
+      packed.setAll(offset, secretBox.mac.bytes);
 
-    // Pack: nonce (12 bytes) + ciphertext + mac (16 bytes)
-    final packed = Uint8List(
-      secretBox.nonce.length + secretBox.cipherText.length + secretBox.mac.bytes.length,
-    );
-    int offset = 0;
-    packed.setAll(offset, secretBox.nonce);         offset += secretBox.nonce.length;
-    packed.setAll(offset, secretBox.cipherText);    offset += secretBox.cipherText.length;
-    packed.setAll(offset, secretBox.mac.bytes);
-
-    return base64Encode(packed);
+      return base64Encode(packed);
+    });
   }
 
   /// Encrypt raw bytes.

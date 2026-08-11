@@ -9,11 +9,16 @@ abstract class AppConstants {
   static const Duration receiveTimeout = Duration(seconds: 30);
 
   // Auth
-  static const String jwtStorageKey       = 'veil_jwt_token';
-  static const String userIdStorageKey     = 'veil_user_id';
-  static const String usernameStorageKey   = 'veil_username';
-  static const String publicKeyStorageKey  = 'veil_public_key';
-  static const String privateKeyStorageKey = 'veil_private_key';
+  static const String jwtStorageKey          = 'veil_jwt_token';
+  static const String userIdStorageKey        = 'veil_user_id';
+  static const String usernameStorageKey      = 'veil_username';
+  static const String publicKeyStorageKey     = 'veil_public_key';
+  static const String privateKeyStorageKey    = 'veil_private_key';
+  static const String x25519PublicKeyKey      = 'veil_x25519_public_key';
+  static const String x25519PrivateKeyKey     = 'veil_x25519_private_key';
+  // Stores the user ID whose FCM token must be deleted on next online session
+  // (set when logout fails offline, cleared after successful cleanup).
+  static const String pendingFcmDeleteKey     = 'veil_pending_fcm_delete';
 
   // Crypto
   static const int ed25519KeySeedBytes = 32;

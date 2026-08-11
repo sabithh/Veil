@@ -4,6 +4,7 @@
 
 import 'dart:typed_data';
 import 'dart:convert';
+import 'dart:developer' as developer;
 import 'package:cryptography/cryptography.dart';
 
 /// Signs and verifies Veil radio packets using Ed25519.
@@ -41,7 +42,8 @@ class VeilSigner {
       final signature = Signature(signatureBytes, publicKey: publicKey);
 
       return await _ed25519.verify(message, signature: signature);
-    } catch (_) {
+    } catch (e, st) {
+      developer.log('Signature verification failed', name: 'VeilSigner', error: e, stackTrace: st);
       return false;
     }
   }
