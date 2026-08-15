@@ -34,6 +34,7 @@ class HereMyPostsLoaded extends HereState {
   final DateTime? statusWhisperUpdatedAt;
   final HerePost? timeCapsulePost;
   final String? avatarUrl;
+  final String? username;
 
   const HereMyPostsLoaded({
     required this.posts,
@@ -43,6 +44,7 @@ class HereMyPostsLoaded extends HereState {
     this.statusWhisperUpdatedAt,
     this.timeCapsulePost,
     this.avatarUrl,
+    this.username,
   });
 
   HereMyPostsLoaded copyWith({
@@ -53,6 +55,7 @@ class HereMyPostsLoaded extends HereState {
     DateTime? statusWhisperUpdatedAt,
     HerePost? timeCapsulePost,
     String? avatarUrl,
+    String? username,
   }) {
     return HereMyPostsLoaded(
       posts: posts ?? this.posts,
@@ -62,6 +65,7 @@ class HereMyPostsLoaded extends HereState {
       statusWhisperUpdatedAt: statusWhisperUpdatedAt ?? this.statusWhisperUpdatedAt,
       timeCapsulePost: timeCapsulePost ?? this.timeCapsulePost,
       avatarUrl: avatarUrl ?? this.avatarUrl,
+      username: username ?? this.username,
     );
   }
 
@@ -74,6 +78,7 @@ class HereMyPostsLoaded extends HereState {
         statusWhisperUpdatedAt,
         timeCapsulePost,
         avatarUrl,
+        username,
       ];
 }
 

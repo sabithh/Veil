@@ -284,11 +284,18 @@ class _AuthenticatedShellState extends State<_AuthenticatedShell> {
   }
 
   Widget? _buildBottomNav() {
-    if (_currentRoute == _Route.hereCamera ||
-        _currentRoute == _Route.hereEditor ||
-        _currentRoute == _Route.herePublish) {
+    // Only show the bottom nav bar on the three root tabs.
+    // Every sub-screen (chat, settings, camera, editor, publish,
+    // post detail, user profile) should have no bottom bar.
+    const _rootRoutes = {
+      _Route.friends,
+      _Route.hereFeed,
+      _Route.hereProfile,
+    };
+    if (!_rootRoutes.contains(_currentRoute)) {
       return null;
     }
+
 
     return SafeArea(
       child: Padding(
@@ -309,9 +316,9 @@ class _AuthenticatedShellState extends State<_AuthenticatedShell> {
           ),
           child: Row(
             children: [
-              _navItem(Icons.people_alt_outlined, Icons.people_alt, 'Veil', _BottomTab.friends),
+              _navItem(Icons.people_alt_outlined, Icons.people_alt, 'VEIL', _BottomTab.friends),
               _navItem(Icons.camera_alt_outlined, Icons.camera_alt, 'HERE', _BottomTab.here),
-              _navItem(Icons.grid_on_outlined, Icons.grid_on, 'Profile', _BottomTab.hereProfile),
+              _navItem(Icons.grid_on_outlined, Icons.grid_on, 'PROFILE', _BottomTab.hereProfile),
             ],
           ),
         ),

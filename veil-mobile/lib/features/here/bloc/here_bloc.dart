@@ -75,7 +75,10 @@ class HereBloc extends Bloc<HereEvent, HereState> {
         statusWhisperUpdatedAt: whisperTime,
         timeCapsulePost: timeCapsule,
         avatarUrl: avatarUrl,
+        username: _repo.currentUsername ??
+            (posts.isNotEmpty ? posts.first.username : null),
       ));
+
     } on PostgrestException catch (e) {
       emit(HereError(_extractSupabaseError(e)));
     } catch (e) {

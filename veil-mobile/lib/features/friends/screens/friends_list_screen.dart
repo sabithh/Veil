@@ -97,7 +97,7 @@ class _FriendsListScreenState extends State<FriendsListScreen> {
             shaderCallback: (bounds) => const LinearGradient(
               colors: [Color(0xFF9F67FF), Color(0xFF7C3AED)],
             ).createShader(bounds),
-            child: Text('veil', style: VeilTypography.wordmark.copyWith(fontSize: 24, color: Colors.white)),
+            child: Text('VEIL', style: VeilTypography.wordmark.copyWith(fontSize: 24, color: Colors.white)),
           ),
         ),
         leadingWidth: 80,

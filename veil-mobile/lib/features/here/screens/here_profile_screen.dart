@@ -15,6 +15,9 @@ import '../widgets/time_capsule_card.dart';
 import '../widgets/polaroid_deck_view.dart';
 import 'here_camera_screen.dart';
 import '../../settings/widgets/edit_profile_modal.dart';
+import '../../auth/bloc/auth_bloc.dart';
+import '../../auth/bloc/auth_state.dart';
+
 
 enum ProfileViewMode { grid, deck }
 enum ProfileFilterCategory { all, closeFriends }
@@ -85,7 +88,13 @@ class _HereProfileScreenState extends State<HereProfileScreen> {
               statusWhisperUpdatedAt = state.statusWhisperUpdatedAt;
               timeCapsulePost = state.timeCapsulePost;
               avatarUrl = state.avatarUrl;
-              if (allPosts.isNotEmpty && username.isEmpty) {
+              // Prefer the username from AuthBloc for the current user
+              final authState = context.read<AuthBloc>().state;
+              if (authState is AuthAuthenticated) {
+                username = authState.username;
+              } else if (state.username != null && state.username!.isNotEmpty) {
+                username = state.username!;
+              } else if (allPosts.isNotEmpty && username.isEmpty) {
                 username = allPosts.first.username;
               }
             } else if (state is HereUserPostsLoaded) {
@@ -202,10 +211,11 @@ class _HereProfileScreenState extends State<HereProfileScreen> {
                           colors: [Color(0xFF9F67FF), Color(0xFF7C3AED), Color(0xFF5B21B6)],
                         ).createShader(bounds),
                         child: Text(
-                          'Profile',
+                          'PROFILE',
                           style: VeilTypography.titleLarge.copyWith(
                             color: Colors.white,
                             fontWeight: FontWeight.w800,
+                            letterSpacing: 2,
                           ),
                         ),
                       ),

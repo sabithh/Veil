@@ -16,6 +16,10 @@ class HereRepository {
 
   String? get _currentUserId => _supabase.auth.currentUser?.id;
   String? get currentUserId => _currentUserId;
+  String? get currentUsername =>
+      _supabase.auth.currentUser?.userMetadata?['username'] as String? ??
+      _supabase.auth.currentUser?.email?.split('@').first;
+
 
   // ─── Create Post ──────────────────────────────────────────────────────────
 
